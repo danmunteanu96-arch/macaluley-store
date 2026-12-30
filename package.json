@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
+    "task:start": "node .github/scripts/start-task.mjs",
     "test:dev": "httpyac send tests/http/registration.http --all"
   },
   "dependencies": {
