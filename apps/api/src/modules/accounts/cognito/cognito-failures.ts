@@ -1,11 +1,14 @@
 import {
   AliasExistsException,
+  CodeDeliveryFailureException,
   CodeMismatchException,
   ExpiredCodeException,
+  InvalidEmailRoleAccessPolicyException,
   InvalidParameterException,
   InvalidPasswordException,
   LimitExceededException,
   NotAuthorizedException,
+  PasswordHistoryPolicyViolationException,
   RefreshTokenReuseException,
   TooManyFailedAttemptsException,
   TooManyRequestsException,
@@ -16,6 +19,7 @@ import {
 import { ConfirmationError } from "../../../common/errors/accounts/confirmation.errors";
 import { LoginError } from "../../../common/errors/accounts/login.errors";
 import { LogoutError } from "../../../common/errors/accounts/logout.errors";
+import { PasswordResetError } from "../../../common/errors/accounts/password-reset.errors";
 import {
   RegistrationPasswordRejected,
   RegistrationRateLimited,
@@ -24,10 +28,38 @@ import {
 
 import { SessionRefreshError } from "../../../common/errors/accounts/session-refresh.errors";
 
-export type CognitoOperation = "signUp" | "confirm" | "resend" | "login" | "refresh" | "logout";
+export type CognitoOperation = "signUp" | "confirm" | "resend" | "login" | "refresh" | "logout"
+  | "requestPasswordReset" | "confirmPasswordReset";
 
 // No error means an expected no-op. The caller gets the same result as a successful request.
 export function mapCognitoFailure(operation: CognitoOperation, error: unknown): Error | undefined {
+  if (operation === "requestPasswordReset") {
+    // Account state and delivery failures must not change the public response.
+    if (
+      error instanceof UserNotFoundException || error instanceof UserNotConfirmedException ||
+      error instanceof NotAuthorizedException || error instanceof InvalidParameterException ||
+      error instanceof CodeDeliveryFailureException || error instanceof InvalidEmailRoleAccessPolicyException ||
+      error instanceof LimitExceededException || error instanceof TooManyRequestsException
+    ) return;
+    return new PasswordResetError("unavailable");
+  }
+
+  if (operation === "confirmPasswordReset") {
+    if (
+      error instanceof CodeMismatchException || error instanceof ExpiredCodeException ||
+      error instanceof UserNotFoundException || error instanceof UserNotConfirmedException ||
+      error instanceof NotAuthorizedException || error instanceof InvalidParameterException
+    ) return new PasswordResetError("invalid_code");
+    if (error instanceof InvalidPasswordException || error instanceof PasswordHistoryPolicyViolationException) {
+      return new PasswordResetError("password_rejected");
+    }
+    if (
+      error instanceof TooManyRequestsException || error instanceof TooManyFailedAttemptsException ||
+      error instanceof LimitExceededException
+    ) return new PasswordResetError("rate_limited");
+    return new PasswordResetError("unavailable");
+  }
+
   if (operation === "logout") {
     if (error instanceof NotAuthorizedException || error instanceof UserNotFoundException) {
       return new LogoutError("rejected");

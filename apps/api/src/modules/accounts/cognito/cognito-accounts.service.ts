@@ -1,5 +1,7 @@
 import {
+  ConfirmForgotPasswordCommand,
   ConfirmSignUpCommand,
+  ForgotPasswordCommand,
   GetTokensFromRefreshTokenCommand,
   GlobalSignOutCommand,
   InitiateAuthCommand,
@@ -12,11 +14,12 @@ import { SessionRefreshError } from "../../../common/errors/accounts/session-ref
 import type { ConfirmationInput, ConfirmationPort } from "../confirmation/confirmation.contract";
 import type { LoginInput, LoginPort, LoginTokens } from "../login/login.contract";
 import type { LogoutPort } from "../logout/logout.contract";
+import type { PasswordResetInput, PasswordResetPort } from "../password-reset/password-reset.contract";
 import type { RegistrationInput, SignUpPort } from "../registration/registration.contract";
 import type { RefreshedTokens, SessionRefreshPort } from "../session-refresh/session-refresh.contract";
 import { runCognitoOperation, runCognitoRequest } from "./cognito-operation";
 
-export class CognitoAccountsService implements SignUpPort, ConfirmationPort, LoginPort, SessionRefreshPort, LogoutPort {
+export class CognitoAccountsService implements SignUpPort, ConfirmationPort, LoginPort, SessionRefreshPort, LogoutPort, PasswordResetPort {
   constructor(
     private readonly cognito: Pick<CognitoIdentityProviderClient, "send">,
     private readonly readClientId: () => Promise<string>,
@@ -95,6 +98,24 @@ export class CognitoAccountsService implements SignUpPort, ConfirmationPort, Log
     const { AccessToken, IdToken } = response?.AuthenticationResult ?? {};
     if (!AccessToken || !IdToken) throw new SessionRefreshError("unavailable");
     return { accessToken: AccessToken, idToken: IdToken };
+  }
+
+  requestPasswordReset(email: string): Promise<void> {
+    return runCognitoOperation(
+      "requestPasswordReset",
+      (ClientId) => this.cognito.send(new ForgotPasswordCommand({ ClientId, Username: email.toLowerCase() })),
+      this.readClientId,
+    );
+  }
+
+  confirmPasswordReset({ email, code, password }: PasswordResetInput): Promise<void> {
+    return runCognitoOperation(
+      "confirmPasswordReset",
+      (ClientId) => this.cognito.send(new ConfirmForgotPasswordCommand({
+        ClientId, Username: email.toLowerCase(), ConfirmationCode: code, Password: password,
+      })),
+      this.readClientId,
+    );
   }
 
   async logout(accessToken: string): Promise<void> {

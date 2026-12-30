@@ -17,6 +17,8 @@ test("Nest HTTP route enforces the allowlist and gives a neutral response", asyn
     login: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
+    requestPasswordReset: vi.fn(),
+    confirmPasswordReset: vi.fn(),
   });
   onTestFinished(() => app.close());
   await app.listen(0, "127.0.0.1");

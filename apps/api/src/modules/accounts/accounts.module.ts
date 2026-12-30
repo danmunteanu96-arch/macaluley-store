@@ -6,21 +6,27 @@ import type { LoginPort } from "./login/login.contract";
 import { LoginController, LOGIN_PORT } from "./login/login.controller";
 import type { LogoutPort } from "./logout/logout.contract";
 import { LogoutController, LOGOUT_PORT } from "./logout/logout.controller";
+import type { PasswordResetPort } from "./password-reset/password-reset.contract";
+import { PasswordResetController, PASSWORD_RESET_PORT } from "./password-reset/password-reset.controller";
 import type { SignUpPort } from "./registration/registration.contract";
 import { RegistrationController } from "./registration/registration.controller";
 import { RegistrationService } from "./registration/registration.service";
 import type { SessionRefreshPort } from "./session-refresh/session-refresh.contract";
 import { SessionRefreshController, SESSION_REFRESH_PORT } from "./session-refresh/session-refresh.controller";
 
-export type AccountAuth = SignUpPort & ConfirmationPort & LoginPort & SessionRefreshPort & LogoutPort;
+export type AccountAuth = SignUpPort & ConfirmationPort & LoginPort & SessionRefreshPort & LogoutPort & PasswordResetPort;
 
 @Module({})
 export class AccountsModule {
   static register(auth: AccountAuth): DynamicModule {
     return {
       module: AccountsModule,
-      controllers: [RegistrationController, ConfirmationController, LoginController, SessionRefreshController, LogoutController],
+      controllers: [
+        RegistrationController, ConfirmationController, LoginController, SessionRefreshController, LogoutController,
+        PasswordResetController,
+      ],
       providers: [
+        { provide: PASSWORD_RESET_PORT, useValue: auth },
         { provide: LOGOUT_PORT, useValue: auth },
         { provide: SESSION_REFRESH_PORT, useValue: auth },
         { provide: LOGIN_PORT, useValue: auth },

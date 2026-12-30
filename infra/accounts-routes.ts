@@ -17,6 +17,8 @@ export function addAccountRoutes({ api, handler, issuer, clientId }: AccountRout
     ResendConfirmation: "/v1/accounts/resend-confirmation",
     Login: "/v1/accounts/login",
     RefreshSession: "/v1/accounts/refresh",
+    RequestPasswordReset: "/v1/accounts/password-reset",
+    ConfirmPasswordReset: "/v1/accounts/password-reset/confirm",
   } as const;
   for (const [name, path] of Object.entries(routes)) {
     api.addRoutes({
