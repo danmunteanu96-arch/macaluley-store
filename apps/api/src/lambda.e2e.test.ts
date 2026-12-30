@@ -3,6 +3,7 @@ import {
   CognitoIdentityProviderClient,
   ConfirmSignUpCommand,
   GetTokensFromRefreshTokenCommand,
+  GlobalSignOutCommand,
   InitiateAuthCommand,
   NotAuthorizedException,
   UserNotConfirmedException,
@@ -17,10 +18,10 @@ import type { APIGatewayProxyEventV2, Context } from "aws-lambda";
 import { expect, test, vi } from "vitest";
 import { handler } from "./lambda";
 
-function event(path: string, payload: object): APIGatewayProxyEventV2 {
+function event(path: string, payload: object, authorization?: string): APIGatewayProxyEventV2 {
   return {
     version: "2.0", routeKey: `POST ${path}`, rawPath: path, rawQueryString: "",
-    headers: { host: "example.test", "content-type": "application/json" },
+    headers: { host: "example.test", "content-type": "application/json", authorization },
     body: JSON.stringify(payload), isBase64Encoded: false,
     requestContext: {
       accountId: "test", apiId: "test", domainName: "example.test", domainPrefix: "example",
@@ -177,4 +178,52 @@ test("refresh rejects missing or extra input without calling Cognito", async ({ 
     expect(JSON.parse(result.body ?? "{}")).toMatchObject({ code: "INVALID_REQUEST" });
   }
   expect(send).not.toHaveBeenCalled();
+});
+
+test("logout signs out the bearer token through Cognito without loading the app client ID", async ({ onTestFinished }) => {
+  vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const ssm: { send(command: GetParameterCommand): Promise<GetParameterCommandOutput> } = SSMClient.prototype;
+  const readClientId = vi.spyOn(ssm, "send").mockRejectedValue(new Error("Not needed for logout"));
+  const cognito: { send(command: GlobalSignOutCommand): Promise<unknown> } = CognitoIdentityProviderClient.prototype;
+  const send = vi.spyOn(cognito, "send").mockResolvedValue({ $metadata: {} });
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const result = await handler(event("/v1/accounts/logout", {}, "Bearer test-access"), context, () => {});
+  if (!result || typeof result === "string") throw new Error("Expected a Lambda HTTP response");
+  expect(result.statusCode).toBe(204);
+  expect(result.body || "").toBe("");
+  expect(result.headers?.["cache-control"]).toBe("no-store");
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(GlobalSignOutCommand));
+  expect(send.mock.calls[0][0].input).toEqual({ AccessToken: "test-access" });
+  expect(readClientId).not.toHaveBeenCalled();
+  expect(JSON.stringify(log.mock.calls)).not.toContain("test-access");
+});
+
+test("logout rejects missing or malformed authorization without calling Cognito", async ({ onTestFinished }) => {
+  vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const cognito: { send(command: GlobalSignOutCommand): Promise<unknown> } = CognitoIdentityProviderClient.prototype;
+  const send = vi.spyOn(cognito, "send");
+  for (const header of [undefined, "Basic token", "Bearer first, Bearer second"]) {
+    const result = await handler(event("/v1/accounts/logout", {}, header), context, () => {});
+    if (!result || typeof result === "string") throw new Error("Expected a Lambda HTTP response");
+    expect(result.statusCode).toBe(401);
+    expect(JSON.parse(result.body ?? "{}")).toMatchObject({ code: "LOGOUT_REJECTED" });
+  }
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("logout does not report success if Cognito denies the access token", async ({ onTestFinished }) => {
+  vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const cognito: { send(command: GlobalSignOutCommand): Promise<unknown> } = CognitoIdentityProviderClient.prototype;
+  vi.spyOn(cognito, "send").mockRejectedValue(
+    new NotAuthorizedException({ $metadata: {}, message: "private Cognito detail" }),
+  );
+  const result = await handler(event("/v1/accounts/logout", {}, "Bearer expired-access"), context, () => {});
+  if (!result || typeof result === "string") throw new Error("Expected a Lambda HTTP response");
+  expect(result.statusCode).toBe(401);
+  expect(JSON.parse(result.body ?? "{}")).toEqual({
+    status: 401, code: "LOGOUT_REJECTED", title: "Sign-out failed", requestId: expect.any(String),
+  });
 });

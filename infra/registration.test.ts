@@ -27,6 +27,19 @@ test("registration attaches the public route and grants only the configured SSM 
   ]) {
     template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: route, AuthorizationType: "NONE" });
   }
+  template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+    RouteKey: "POST /v1/accounts/logout",
+    AuthorizationType: "JWT",
+    AuthorizationScopes: ["aws.cognito.signin.user.admin"],
+  });
+  template.hasResourceProperties("AWS::ApiGatewayV2::Authorizer", {
+    AuthorizerType: "JWT",
+    IdentitySource: ["$request.header.Authorization"],
+    JwtConfiguration: {
+      Audience: [Match.objectLike({ Ref: Match.stringLikeRegexp("^AccountsPoolClient") })],
+      Issuer: { "Fn::GetAtt": [Match.stringLikeRegexp("^AccountsPool"), "ProviderURL"] },
+    },
+  });
   template.hasResourceProperties("AWS::Cognito::UserPool", {
     UsernameAttributes: ["email"],
     UsernameConfiguration: { CaseSensitive: false },

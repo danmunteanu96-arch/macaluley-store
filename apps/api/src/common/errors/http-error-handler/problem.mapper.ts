@@ -1,6 +1,7 @@
 import { HttpException } from "@nestjs/common";
 import { ConfirmationError, type ConfirmationFailure } from "../accounts/confirmation.errors";
 import { LoginError, type LoginFailure } from "../accounts/login.errors";
+import { LogoutError, type LogoutFailure } from "../accounts/logout.errors";
 import {
   RegistrationPasswordRejected,
   RegistrationRateLimited,
@@ -38,7 +39,14 @@ const sessionRefreshProblems = {
   unavailable: { status: 503, code: "SERVICE_UNAVAILABLE", title: "Session renewal temporarily unavailable" },
 } satisfies Record<SessionRefreshFailure, ProblemDetails>;
 
+const logoutProblems = {
+  rejected: { status: 401, code: "LOGOUT_REJECTED", title: "Sign-out failed" },
+  rate_limited: { status: 429, code: "RATE_LIMITED", title: "Too many requests" },
+  unavailable: { status: 503, code: "SERVICE_UNAVAILABLE", title: "Sign-out temporarily unavailable" },
+} satisfies Record<LogoutFailure, ProblemDetails>;
+
 export function describeProblem(error: unknown): ProblemDetails {
+  if (error instanceof LogoutError) return logoutProblems[error.reason];
   if (error instanceof SessionRefreshError) return sessionRefreshProblems[error.reason];
   if (error instanceof LoginError) return loginProblems[error.reason];
   if (error instanceof ConfirmationError) return confirmationProblems[error.reason];

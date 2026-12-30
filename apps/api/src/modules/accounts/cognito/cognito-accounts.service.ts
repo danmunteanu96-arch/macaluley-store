@@ -1,6 +1,7 @@
 import {
   ConfirmSignUpCommand,
   GetTokensFromRefreshTokenCommand,
+  GlobalSignOutCommand,
   InitiateAuthCommand,
   ResendConfirmationCodeCommand,
   SignUpCommand,
@@ -10,11 +11,12 @@ import { LoginError } from "../../../common/errors/accounts/login.errors";
 import { SessionRefreshError } from "../../../common/errors/accounts/session-refresh.errors";
 import type { ConfirmationInput, ConfirmationPort } from "../confirmation/confirmation.contract";
 import type { LoginInput, LoginPort, LoginTokens } from "../login/login.contract";
+import type { LogoutPort } from "../logout/logout.contract";
 import type { RegistrationInput, SignUpPort } from "../registration/registration.contract";
 import type { RefreshedTokens, SessionRefreshPort } from "../session-refresh/session-refresh.contract";
 import { runCognitoOperation, runCognitoRequest } from "./cognito-operation";
 
-export class CognitoAccountsService implements SignUpPort, ConfirmationPort, LoginPort, SessionRefreshPort {
+export class CognitoAccountsService implements SignUpPort, ConfirmationPort, LoginPort, SessionRefreshPort, LogoutPort {
   constructor(
     private readonly cognito: Pick<CognitoIdentityProviderClient, "send">,
     private readonly readClientId: () => Promise<string>,
@@ -66,15 +68,14 @@ export class CognitoAccountsService implements SignUpPort, ConfirmationPort, Log
   async login({ email, password }: LoginInput): Promise<LoginTokens> {
     const response = await runCognitoRequest(
       "login",
-      (ClientId) =>
+      async () =>
         this.cognito.send(
           new InitiateAuthCommand({
-            ClientId,
+            ClientId: await this.readClientId(),
             AuthFlow: "USER_PASSWORD_AUTH",
             AuthParameters: { USERNAME: email.toLowerCase(), PASSWORD: password },
           }),
         ),
-      this.readClientId,
     );
 
     const { AccessToken, IdToken, RefreshToken } = response?.AuthenticationResult ?? {};
@@ -85,12 +86,18 @@ export class CognitoAccountsService implements SignUpPort, ConfirmationPort, Log
   async refresh(refreshToken: string): Promise<RefreshedTokens> {
     const response = await runCognitoRequest(
       "refresh",
-      (ClientId) => this.cognito.send(new GetTokensFromRefreshTokenCommand({ ClientId, RefreshToken: refreshToken })),
-      this.readClientId,
+      async () => this.cognito.send(new GetTokensFromRefreshTokenCommand({
+        ClientId: await this.readClientId(),
+        RefreshToken: refreshToken,
+      })),
     );
 
     const { AccessToken, IdToken } = response?.AuthenticationResult ?? {};
     if (!AccessToken || !IdToken) throw new SessionRefreshError("unavailable");
     return { accessToken: AccessToken, idToken: IdToken };
+  }
+
+  async logout(accessToken: string): Promise<void> {
+    await runCognitoRequest("logout", () => this.cognito.send(new GlobalSignOutCommand({ AccessToken: accessToken })));
   }
 }

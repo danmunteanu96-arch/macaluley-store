@@ -248,6 +248,33 @@
         }
       }
     },
+    "/v1/accounts/logout": {
+      "post": {
+        "operationId": "logoutAccount",
+        "description": "Signs the account out of all Cognito sessions. Refresh tokens stop working. An already issued access token may still be accepted by an offline JWT validator until it expires.",
+        "security": [{ "cognitoAccessToken": [] }],
+        "responses": {
+          "204": {
+            "description": "Cognito confirmed global sign-out. Clear the client's session.",
+            "headers": { "Cache-Control": { "schema": { "const": "no-store" } } }
+          },
+          "401": {
+            "description": "Access token missing, invalid, expired, or rejected by Cognito."
+          },
+          "403": {
+            "description": "The token does not have the required aws.cognito.signin.user.admin scope."
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "503": {
+            "description": "Global sign-out could not be confirmed.",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          }
+        }
+      }
+    },
     "/v1/accounts/confirm": {
       "post": {
         "operationId": "confirmAccount",
@@ -476,6 +503,9 @@
     }
   },
   "components": {
+    "securitySchemes": {
+      "cognitoAccessToken": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
     "schemas": {
       "Problem": {
         "type": "object",

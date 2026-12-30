@@ -1,5 +1,6 @@
 import { Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import { HttpMethod, HttpNoneAuthorizer, type HttpApi } from "aws-cdk-lib/aws-apigatewayv2";
+import { HttpJwtAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { UserPool } from "aws-cdk-lib/aws-cognito";
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
@@ -75,5 +76,15 @@ export class Registration extends Construct {
         integration: new HttpLambdaIntegration(name, handler),
       });
     }
+
+    api.addRoutes({
+      path: "/v1/accounts/logout",
+      methods: [HttpMethod.POST],
+      authorizer: new HttpJwtAuthorizer("LogoutToken", pool.userPoolProviderUrl, {
+        jwtAudience: [client.userPoolClientId],
+      }),
+      authorizationScopes: ["aws.cognito.signin.user.admin"],
+      integration: new HttpLambdaIntegration("Logout", handler),
+    });
   }
 }
