@@ -2,6 +2,10 @@ import {
   CodeMismatchException,
   CognitoIdentityProviderClient,
   ConfirmSignUpCommand,
+  InitiateAuthCommand,
+  NotAuthorizedException,
+  UserNotConfirmedException,
+  UserNotFoundException,
   ResendConfirmationCodeCommand,
   SignUpCommand,
   TooManyRequestsException,
@@ -72,3 +76,48 @@ test("Lambda proxy preserves neutral registration and maps Cognito failures to s
   }
   expect(loadClientId).toHaveBeenCalledTimes(1);
 });
+
+test("login returns Cognito tokens without caching or logging credentials", async ({ onTestFinished }) => {
+  vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const ssm: { send(command: GetParameterCommand): Promise<GetParameterCommandOutput> } = SSMClient.prototype;
+  vi.spyOn(ssm, "send").mockResolvedValue({ $metadata: {}, Parameter: { Value: "test-client" } });
+  const cognito: { send(command: InitiateAuthCommand): Promise<unknown> } = CognitoIdentityProviderClient.prototype;
+  const send = vi.spyOn(cognito, "send").mockResolvedValue({
+    AuthenticationResult: { AccessToken: "test-access", IdToken: "test-id", RefreshToken: "test-refresh" },
+  });
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const password = "  exact-login-password  ";
+  const result = await handler(event("/v1/accounts/login", { email: "ANA@example.com", password }), context, () => {});
+  if (!result || typeof result === "string") throw new Error("Expected a Lambda HTTP response");
+
+  expect(result.statusCode).toBe(200);
+  expect(result.headers?.["cache-control"]).toBe("no-store");
+  expect(JSON.parse(result.body ?? "{}")).toEqual({ accessToken: "test-access", idToken: "test-id", refreshToken: "test-refresh" });
+  expect(send).toHaveBeenCalledTimes(1);
+  const command = send.mock.calls[0][0];
+  expect(command).toBeInstanceOf(InitiateAuthCommand);
+  expect(command.input).toEqual({
+    ClientId: "test-client", AuthFlow: "USER_PASSWORD_AUTH", AuthParameters: { USERNAME: "ana@example.com", PASSWORD: password },
+  });
+  const logs = JSON.stringify(log.mock.calls);
+  for (const secret of [password, "test-access", "test-id", "test-refresh"]) expect(logs).not.toContain(secret);
+});
+
+test.each([NotAuthorizedException, UserNotFoundException, UserNotConfirmedException])(
+  "login returns the same 401 for %s without revealing account state",
+  async (Failure) => {
+    vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+    const ssm: { send(command: GetParameterCommand): Promise<GetParameterCommandOutput> } = SSMClient.prototype;
+    vi.spyOn(ssm, "send").mockResolvedValue({ $metadata: {}, Parameter: { Value: "test-client" } });
+    const cognito: { send(command: InitiateAuthCommand): Promise<unknown> } = CognitoIdentityProviderClient.prototype;
+    vi.spyOn(cognito, "send").mockRejectedValue(new Failure({ $metadata: {}, message: "private Cognito detail" }));
+    const result = await handler(event("/v1/accounts/login", { email: "ana@example.com", password: "secret" }), context, () => {});
+    if (!result || typeof result === "string") throw new Error("Expected a Lambda HTTP response");
+    expect(result.statusCode).toBe(401);
+    expect(result.headers?.["cache-control"]).toBe("no-store");
+    expect(JSON.parse(result.body ?? "{}")).toEqual({
+      status: 401, code: "LOGIN_REJECTED", title: "Sign-in failed", requestId: expect.any(String),
+    });
+  },
+);

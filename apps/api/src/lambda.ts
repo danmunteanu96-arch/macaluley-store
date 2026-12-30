@@ -5,6 +5,7 @@ import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2, Handler } from "a
 import { createApp } from "./app";
 import { createCognitoClientIdReader } from "./modules/accounts/cognito/cognito-client-id";
 import { CognitoConfirmation } from "./modules/accounts/cognito/cognito-confirmation";
+import { CognitoLogin } from "./modules/accounts/cognito/cognito-login";
 import { CognitoSignUp } from "./modules/accounts/cognito/cognito-sign-up";
 
 type Proxy = ReturnType<typeof serverlessExpress<APIGatewayProxyEventV2, APIGatewayProxyResultV2>>;
@@ -15,7 +16,11 @@ async function initialize(): Promise<Proxy> {
   if (!parameter) throw new Error("COGNITO_CLIENT_ID_PARAMETER is required");
   const clientId = createCognitoClientIdReader(new SSMClient({}), parameter);
   const cognito = new CognitoIdentityProviderClient({});
-  const app = await createApp(new CognitoSignUp(cognito, clientId), new CognitoConfirmation(cognito, clientId));
+  const app = await createApp(
+    new CognitoSignUp(cognito, clientId),
+    new CognitoConfirmation(cognito, clientId),
+    new CognitoLogin(cognito, clientId),
+  );
   await app.init();
   return serverlessExpress<APIGatewayProxyEventV2, APIGatewayProxyResultV2>({
     app: app.getHttpAdapter().getInstance(),

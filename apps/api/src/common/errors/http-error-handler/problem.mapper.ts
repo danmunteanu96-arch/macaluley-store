@@ -1,5 +1,6 @@
 import { HttpException } from "@nestjs/common";
 import { ConfirmationError, type ConfirmationFailure } from "../accounts/confirmation.errors";
+import { LoginError, type LoginFailure } from "../accounts/login.errors";
 import {
   RegistrationPasswordRejected,
   RegistrationRateLimited,
@@ -24,7 +25,14 @@ const confirmationProblems = {
   unavailable: { status: 503, code: "SERVICE_UNAVAILABLE", title: "Account confirmation temporarily unavailable" },
 } satisfies Record<ConfirmationFailure, ProblemDetails>;
 
+const loginProblems = {
+  rejected: { status: 401, code: "LOGIN_REJECTED", title: "Sign-in failed" },
+  rate_limited: { status: 429, code: "RATE_LIMITED", title: "Too many requests" },
+  unavailable: { status: 503, code: "SERVICE_UNAVAILABLE", title: "Sign-in temporarily unavailable" },
+} satisfies Record<LoginFailure, ProblemDetails>;
+
 export function describeProblem(error: unknown): ProblemDetails {
+  if (error instanceof LoginError) return loginProblems[error.reason];
   if (error instanceof ConfirmationError) return confirmationProblems[error.reason];
   if (error instanceof RegistrationPasswordRejected) return problemForStatus(400);
   if (error instanceof RegistrationRateLimited) return problemForStatus(429);

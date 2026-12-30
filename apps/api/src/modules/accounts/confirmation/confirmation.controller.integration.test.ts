@@ -12,7 +12,7 @@ test("Nest validates confirmation input and returns safe confirmation and resend
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new ConfirmationError("rate_limited"));
 
-  const app = await createApp({ signUp: vi.fn() }, { confirm, resend });
+  const app = await createApp({ signUp: vi.fn() }, { confirm, resend }, { login: vi.fn() });
   onTestFinished(() => app.close());
   await app.listen(0, "127.0.0.1");
   const base = (await app.getUrl()) + "/v1/accounts";
