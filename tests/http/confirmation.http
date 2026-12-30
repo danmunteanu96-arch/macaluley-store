@@ -1,0 +1,45 @@
+# Run one named request at a time against AWS dev.
+# npm exec -- httpyac send tests/http/confirmation.http --name resendConfirmation --output short --output-failed none
+# Set STORE_DEV_API_URL (no trailing slash) and STORE_DEV_ACCOUNT_EMAIL (an unconfirmed test account you control).
+# Run resendConfirmation, check your inbox, and enter the latest code in STORE_DEV_CONFIRMATION_CODE.
+# Before confirmAccount, use confirmWithWrongEmail with STORE_DEV_OTHER_EMAIL (a different test email)
+# and confirmWithWrongCode with STORE_DEV_WRONG_CODE (different from the real code).
+
+### Resend a confirmation code
+# @name resendConfirmation
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/resend-confirmation
+Content-Type: application/json
+
+{ "email": "{{$processEnv STORE_DEV_ACCOUNT_EMAIL}}" }
+
+?? status == 202
+?? body status == accepted
+
+### The code does not confirm a different email
+# @name confirmWithWrongEmail
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/confirm
+Content-Type: application/json
+
+{ "email": "{{$processEnv STORE_DEV_OTHER_EMAIL}}", "code": "{{$processEnv STORE_DEV_CONFIRMATION_CODE}}" }
+
+?? status == 400
+?? body code == INVALID_CONFIRMATION_CODE
+
+### Reject a wrong code
+# @name confirmWithWrongCode
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/confirm
+Content-Type: application/json
+
+{ "email": "{{$processEnv STORE_DEV_ACCOUNT_EMAIL}}", "code": "{{$processEnv STORE_DEV_WRONG_CODE}}" }
+
+?? status == 400
+?? body code == INVALID_CONFIRMATION_CODE
+
+### Confirm with the code from the test inbox
+# @name confirmAccount
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/confirm
+Content-Type: application/json
+
+{ "email": "{{$processEnv STORE_DEV_ACCOUNT_EMAIL}}", "code": "{{$processEnv STORE_DEV_CONFIRMATION_CODE}}" }
+
+?? status == 204

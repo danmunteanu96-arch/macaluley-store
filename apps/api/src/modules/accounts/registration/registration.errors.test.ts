@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import * as errors from "./registration.errors";
 
 test("registration errors have clear names and fixed messages", () => {

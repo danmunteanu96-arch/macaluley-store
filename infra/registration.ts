@@ -54,12 +54,19 @@ export class Registration extends Construct {
         ],
       }),
     );
-    // Cognito SignUp is public and does not evaluate IAM. Only SSM requires the Lambda role.
-    api.addRoutes({
-      path: "/v1/accounts",
-      methods: [HttpMethod.POST],
-      authorizer: new HttpNoneAuthorizer(),
-      integration: new HttpLambdaIntegration("Registration", handler),
-    });
+    // These Cognito operations are public. Only SSM requires a Lambda role permission.
+    const routes = {
+      Registration: "/v1/accounts",
+      ConfirmAccount: "/v1/accounts/confirm",
+      ResendConfirmation: "/v1/accounts/resend-confirmation",
+    } as const;
+    for (const [name, path] of Object.entries(routes)) {
+      api.addRoutes({
+        path,
+        methods: [HttpMethod.POST],
+        authorizer: new HttpNoneAuthorizer(),
+        integration: new HttpLambdaIntegration(name, handler),
+      });
+    }
   }
 }

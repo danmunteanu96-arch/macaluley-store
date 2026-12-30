@@ -1,21 +1,24 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { createApp } from "../../app";
+import { test, vi } from "vitest";
+import { createApp } from "../../../app";
 import { AccountAlreadyExists } from "./registration.errors";
 
 const input = { name: "  Ana Test  ", email: "ANA@example.com", password: "Safe-Test123!" };
 const accepted = { status: "accepted" };
 
-test("Nest HTTP route enforces the allowlist and gives a neutral response", async (t) => {
+test("Nest HTTP route enforces the allowlist and gives a neutral response", async ({ onTestFinished }) => {
   let calls = 0;
-  const app = await createApp({
-    async signUp() {
-      calls++;
-      if (calls === 2) throw new AccountAlreadyExists();
-      if (calls === 3) throw new Error("private upstream detail");
+  const app = await createApp(
+    {
+      async signUp() {
+        calls++;
+        if (calls === 2) throw new AccountAlreadyExists();
+        if (calls === 3) throw new Error("private upstream detail");
+      },
     },
-  });
-  t.after(() => app.close());
+    { confirm: vi.fn(), resend: vi.fn() },
+  );
+  onTestFinished(() => app.close());
   await app.listen(0, "127.0.0.1");
   const url = (await app.getUrl()) + "/v1/accounts";
   const post = (body: unknown) =>
