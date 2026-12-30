@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findTasks, markReady } from './project-status.mjs';
+import { findTasks, markReady, markStarted, parseStartTasks } from './project-status.mjs';
 import { taskBranch } from './start-task.mjs';
 
 const repository = 'owner/repo';
@@ -45,11 +45,18 @@ test('fails rather than updating an ambiguous ticket', () => {
   assert.throws(() => findTasks([pull, { ...pull, number: 19 }], repository, sha), /multiple/i);
 });
 
+test('manual start accepts one or more distinct issue numbers, not arbitrary input', () => {
+  assert.deepEqual(parseStartTasks('13, 14,13'), [13, 14]);
+  for (const input of ['', '#13;14', '13,,14', '0', '9007199254740992']) {
+    assert.throws(() => parseStartTasks(input), /task/i);
+  }
+});
+
 function project(issueStatus = 'In Progress') {
   return {
     user: { projectV2: {
       id: 'project',
-      field: { id: 'status', options: [{ id: 'ready', name: 'Ready to Deploy' }] },
+      field: { id: 'status', options: [{ id: 'ready', name: 'Ready to Deploy' }, { id: 'active', name: 'In Progress' }] },
     } },
     repository: { issue: {
       state: 'OPEN',
@@ -68,6 +75,27 @@ test('updates the status of the existing task in the configured project', async 
   assert.equal(await markReady(graphql, repository, 2, 12), 'updated');
   assert.deepEqual(calls[1].vars, { projectId: 'project', itemId: 'item', fieldId: 'status', optionId: 'ready' });
   assert.match(calls[1].query, /updateProjectV2ItemFieldValue/);
+});
+
+test('starting a task moves only To Do, and repeats do not write again', async () => {
+  for (const [status, result] of [['To Do', 'updated'], ['In Progress', 'unchanged']]) {
+    const calls = [];
+    const graphql = async (query, vars) => {
+      calls.push({ query, vars });
+      return calls.length === 1 ? project(status) : {};
+    };
+    assert.equal(await markStarted(graphql, repository, 2, 13), result);
+    if (result === 'updated') {
+      assert.equal(calls[1].vars.optionId, 'active');
+    } else {
+      assert.equal(calls.length, 1);
+    }
+  }
+  for (const status of ['Ready to Deploy', 'Must Be Tested', 'Closed']) {
+    const calls = [];
+    await assert.rejects(markStarted(async q => { calls.push(q); return project(status); }, repository, 2, 13), /cannot start/i);
+    assert.equal(calls.length, 1);
+  }
 });
 
 test('does not move tasks backwards, close issues or create project items', async () => {
