@@ -6,6 +6,7 @@ import {
   InvalidPasswordException,
   LimitExceededException,
   NotAuthorizedException,
+  RefreshTokenReuseException,
   TooManyFailedAttemptsException,
   TooManyRequestsException,
   UserNotConfirmedException,
@@ -20,10 +21,20 @@ import {
   RegistrationUnavailable,
 } from "../../../common/errors/accounts/registration.errors";
 
-export type CognitoOperation = "signUp" | "confirm" | "resend" | "login";
+import { SessionRefreshError } from "../../../common/errors/accounts/session-refresh.errors";
+
+export type CognitoOperation = "signUp" | "confirm" | "resend" | "login" | "refresh";
 
 // No error means an expected no-op. The caller gets the same result as a successful request.
 export function mapCognitoFailure(operation: CognitoOperation, error: unknown): Error | undefined {
+  if (operation === "refresh") {
+    if (error instanceof NotAuthorizedException || error instanceof RefreshTokenReuseException) {
+      return new SessionRefreshError("rejected");
+    }
+    if (error instanceof TooManyRequestsException) return new SessionRefreshError("rate_limited");
+    return new SessionRefreshError("unavailable");
+  }
+
   if (operation === "login") {
     if (error instanceof TooManyRequestsException) return new LoginError("rate_limited");
     if (

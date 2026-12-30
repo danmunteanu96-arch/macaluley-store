@@ -19,7 +19,12 @@ test("registration attaches the public route and grants only the configured SSM 
     RouteKey: "POST /v1/accounts",
     AuthorizationType: "NONE",
   });
-  for (const route of ["POST /v1/accounts/confirm", "POST /v1/accounts/resend-confirmation", "POST /v1/accounts/login"]) {
+  for (const route of [
+    "POST /v1/accounts/confirm",
+    "POST /v1/accounts/resend-confirmation",
+    "POST /v1/accounts/login",
+    "POST /v1/accounts/refresh",
+  ]) {
     template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: route, AuthorizationType: "NONE" });
   }
   template.hasResourceProperties("AWS::Cognito::UserPool", {
@@ -41,6 +46,11 @@ test("registration attaches the public route and grants only the configured SSM 
     GenerateSecret: false,
     PreventUserExistenceErrors: "ENABLED",
     ExplicitAuthFlows: Match.arrayWith(["ALLOW_USER_PASSWORD_AUTH"]),
+    AccessTokenValidity: 15,
+    IdTokenValidity: 15,
+    RefreshTokenValidity: 43200,
+    TokenValidityUnits: { AccessToken: "minutes", IdToken: "minutes", RefreshToken: "minutes" },
+    EnableTokenRevocation: true,
   });
   template.hasResourceProperties("AWS::SSM::Parameter", { Name: "/store/dev/accounts/client-id", Type: "String" });
   template.hasResourceProperties("AWS::Lambda::Function", {

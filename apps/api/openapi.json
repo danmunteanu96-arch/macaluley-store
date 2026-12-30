@@ -192,6 +192,62 @@
         }
       }
     },
+    "/v1/accounts/refresh": {
+      "post": {
+        "operationId": "refreshAccountSession",
+        "description": "Returns new access and ID tokens, each valid for 15 minutes. Keep the original refresh token; renewal does not extend its 30-day lifetime.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["refreshToken"],
+                "properties": {
+                  "refreshToken": { "type": "string", "minLength": 1, "maxLength": 8192, "pattern": "^\\S+$", "writeOnly": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session renewed. Do not log the returned tokens.",
+            "headers": { "Cache-Control": { "schema": { "const": "no-store" } } },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["accessToken", "idToken"],
+                  "properties": {
+                    "accessToken": { "type": "string" },
+                    "idToken": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "401": {
+            "description": "Cognito rejected the refresh token (SESSION_REFRESH_REJECTED). Sign in again.",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "503": {
+            "description": "Session renewal temporarily unavailable.",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          }
+        }
+      }
+    },
     "/v1/accounts/confirm": {
       "post": {
         "operationId": "confirmAccount",

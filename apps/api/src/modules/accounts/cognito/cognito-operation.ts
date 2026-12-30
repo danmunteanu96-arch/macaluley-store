@@ -1,7 +1,7 @@
 import { mapCognitoFailure, type CognitoOperation } from "./cognito-failures";
 
 export async function runCognitoOperation(
-  operation: Exclude<CognitoOperation, "login">,
+  operation: Exclude<CognitoOperation, "login" | "refresh">,
   send: (clientId: string) => Promise<unknown>,
   readClientId: () => Promise<string>,
 ): Promise<void> {

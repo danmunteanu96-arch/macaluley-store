@@ -5,8 +5,8 @@ import {
   type SignUpCommandInput, type SignUpCommandOutput,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { GetParameterCommand, SSMClient, type GetParameterCommandOutput } from "@aws-sdk/client-ssm";
-import { createCognitoClientIdReader } from "./cognito-client-id";
-import { CognitoSignUp } from "./cognito-sign-up";
+import { createCognitoClientIdReader } from "../cognito/cognito-client-id";
+import { CognitoAccountsService } from "../cognito/cognito-accounts.service";
 
 const input = { name: "  Ana Test  ", email: "ANA@example.com", password: "Safe-Test123!" };
 
@@ -29,7 +29,7 @@ test("AWS adapter caches the client ID and treats duplicate sign-up as accepted"
     return { $metadata: {}, Parameter: { Value: "app-client-id" } };
   });
 
-  const adapter = new CognitoSignUp(cognito, createCognitoClientIdReader(ssm, parameterName));
+  const adapter = new CognitoAccountsService(cognito, createCognitoClientIdReader(ssm, parameterName));
   await adapter.signUp(input);
   await adapter.signUp(input);
   assert.equal(readParameter.mock.calls.length, 1);

@@ -6,6 +6,7 @@ import {
   RegistrationRateLimited,
   RegistrationUnavailable,
 } from "../accounts/registration.errors";
+import { SessionRefreshError, type SessionRefreshFailure } from "../accounts/session-refresh.errors";
 
 type ProblemDetails = { status: number; code: string; title: string };
 
@@ -31,7 +32,14 @@ const loginProblems = {
   unavailable: { status: 503, code: "SERVICE_UNAVAILABLE", title: "Sign-in temporarily unavailable" },
 } satisfies Record<LoginFailure, ProblemDetails>;
 
+const sessionRefreshProblems = {
+  rejected: { status: 401, code: "SESSION_REFRESH_REJECTED", title: "Session renewal failed" },
+  rate_limited: { status: 429, code: "RATE_LIMITED", title: "Too many requests" },
+  unavailable: { status: 503, code: "SERVICE_UNAVAILABLE", title: "Session renewal temporarily unavailable" },
+} satisfies Record<SessionRefreshFailure, ProblemDetails>;
+
 export function describeProblem(error: unknown): ProblemDetails {
+  if (error instanceof SessionRefreshError) return sessionRefreshProblems[error.reason];
   if (error instanceof LoginError) return loginProblems[error.reason];
   if (error instanceof ConfirmationError) return confirmationProblems[error.reason];
   if (error instanceof RegistrationPasswordRejected) return problemForStatus(400);
