@@ -34,7 +34,7 @@ jobs:
       - name: Test with per-file coverage
         run: npm run test:coverage
       - name: Test project automation
-        run: node --test .github/scripts/project-status.test.mjs
+        run: node --test ".github/scripts/*.test.mjs"
       - name: Build
         run: npm run build
 
