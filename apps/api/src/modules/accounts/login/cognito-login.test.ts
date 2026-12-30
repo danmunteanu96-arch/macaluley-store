@@ -20,6 +20,7 @@ const credentials = { email: "ana@example.com", password: "test-password" };
 const incompleteResponses: InitiateAuthCommandOutput[] = [
   { $metadata: {}, ChallengeName: "NEW_PASSWORD_REQUIRED", Session: "private-session" },
   { $metadata: {}, AuthenticationResult: { AccessToken: "access", IdToken: "id" } },
+  { $metadata: {}, AuthenticationResult: { AccessToken: "access", RefreshToken: "refresh" } },
 ];
 
 test.each(incompleteResponses)("does not expose a challenge session or incomplete tokens", async (response) => {

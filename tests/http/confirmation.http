@@ -1,5 +1,5 @@
 # Run one named request at a time against AWS dev.
-# npm exec -- httpyac send tests/http/confirmation.http --name resendConfirmation --output short --output-failed none
+# npm exec -- httpyac send tests/http/confirmation.http --name resendConfirmation --output none --output-failed none
 # Set STORE_DEV_API_URL (no trailing slash) and STORE_DEV_ACCOUNT_EMAIL (an unconfirmed test account you control).
 # Run resendConfirmation, check your inbox, and enter the latest code in STORE_DEV_CONFIRMATION_CODE.
 # Before confirmAccount, use confirmWithWrongEmail with STORE_DEV_OTHER_EMAIL (a different test email)

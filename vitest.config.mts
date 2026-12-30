@@ -14,5 +14,12 @@ export default defineConfig({
   test: {
     include: ["apps/**/*.test.ts", "infra/**/*.test.ts"],
     restoreMocks: true,
+    coverage: {
+      provider: "v8",
+      include: ["apps/**/*.ts", "infra/**/*.ts"],
+      exclude: ["**/*.test.ts", "**/*.d.ts"],
+      reporter: ["text"],
+      thresholds: { perFile: true, statements: 100, branches: 100, functions: 100, lines: 100 },
+    },
   },
 });

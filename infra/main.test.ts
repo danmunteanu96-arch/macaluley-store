@@ -5,6 +5,22 @@ import { Function, Code, Runtime } from "aws-cdk-lib/aws-lambda";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { configureInfrastructure } from "./main";
 
+test("retains the production user pool and prevents its accidental deletion", () => {
+  const stack = new Stack(new App(), "ProductionTest");
+  const api = new HttpApi(stack, "Api");
+  const handler = new Function(stack, "Handler", {
+    runtime: Runtime.NODEJS_24_X,
+    handler: "index.handler",
+    code: Code.fromInline("exports.handler = () => {};"),
+  });
+  configureInfrastructure(stack, { environment: "prod", api, handler });
+  Template.fromStack(stack).hasResource("AWS::Cognito::UserPool", {
+    DeletionPolicy: "Retain",
+    UpdateReplacePolicy: "Retain",
+    Properties: { DeletionProtection: "ACTIVE", UserPoolName: "store-prod-accounts-pool" },
+  });
+});
+
 test("wires account routes and Cognito with access to only the configured SSM parameter", () => {
   const stack = new Stack(new App(), "Test");
   const api = new HttpApi(stack, "Api");
