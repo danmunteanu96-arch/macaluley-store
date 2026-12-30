@@ -1,17 +1,19 @@
 import {
-  CodeMismatchException, ConfirmSignUpCommand, ExpiredCodeException, InvalidParameterException,
+  CodeMismatchException, CognitoIdentityProviderClient, ConfirmSignUpCommand, ExpiredCodeException, InvalidParameterException,
   LimitExceededException, NotAuthorizedException, ResendConfirmationCodeCommand,
   TooManyFailedAttemptsException, TooManyRequestsException, UserNotFoundException,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { expect, test, vi } from "vitest";
-import { CognitoConfirmation } from "./cognito-confirmation";
+import { CognitoAccountsService } from "../cognito/cognito-accounts.service";
 
 const input = { email: "ana@example.com", code: "001234" };
 const metadata = { $metadata: {}, message: "provider-only detail" };
 
 function fixture() {
-  const send = vi.fn<(command: ConfirmSignUpCommand | ResendConfirmationCodeCommand) => Promise<unknown>>();
-  const adapter = new CognitoConfirmation({ send }, async () => "app-client-id");
+  const cognito = new CognitoIdentityProviderClient({});
+  const client: { send(command: ConfirmSignUpCommand | ResendConfirmationCodeCommand): Promise<unknown> } = cognito;
+  const send = vi.spyOn(client, "send").mockResolvedValue({ $metadata: {} });
+  const adapter = new CognitoAccountsService(cognito, async () => "app-client-id");
   return { send, adapter };
 }
 

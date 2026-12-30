@@ -1,0 +1,58 @@
+# AWS dev only. Keep credentials and token fixtures in environment variables.
+# npm exec -- httpyac send tests/http/session-refresh.http --name refreshSession --output none --output-failed none
+# Run readProfileWithRefreshedToken only when /me is deployed.
+# For the negative checks, use real expired and revoked refresh tokens from this dev app client.
+
+### Sign in with a confirmed test account
+# @name loginForRefresh
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/login
+Content-Type: application/json
+
+{
+  "email": "{{$processEnv STORE_DEV_ACCOUNT_EMAIL}}",
+  "password": "{{$processEnv STORE_DEV_ACCOUNT_PASSWORD}}"
+}
+
+?? status == 200
+
+### Renew the session
+# @name refreshSession
+# @ref loginForRefresh
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{loginForRefresh.refreshToken}}" }
+
+?? status == 200
+?? header cache-control == no-store
+?? body accessToken exists
+?? body idToken exists
+
+### The renewed access token opens the caller's profile
+# @name readProfileWithRefreshedToken
+# @ref refreshSession
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me
+Authorization: Bearer {{refreshSession.accessToken}}
+
+?? status == 200
+?? body sub == {{$processEnv STORE_DEV_ACCOUNT_SUB}}
+
+### Expired refresh token cannot renew a session
+# @name rejectExpiredRefreshToken
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{$processEnv STORE_DEV_EXPIRED_REFRESH_TOKEN}}" }
+
+?? status == 401
+?? body code == SESSION_REFRESH_REJECTED
+
+### Revoked refresh token cannot renew a session
+# @name rejectRevokedRefreshToken
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{$processEnv STORE_DEV_REVOKED_REFRESH_TOKEN}}" }
+
+?? status == 401
+?? body code == SESSION_REFRESH_REJECTED

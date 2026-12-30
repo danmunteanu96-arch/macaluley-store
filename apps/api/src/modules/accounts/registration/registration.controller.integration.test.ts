@@ -7,16 +7,16 @@ const accepted = { status: "accepted" };
 
 test("Nest HTTP route enforces the allowlist and gives a neutral response", async ({ onTestFinished }) => {
   let calls = 0;
-  const app = await createApp(
-    {
-      async signUp() {
-        calls++;
-        if (calls === 3) throw new Error("private upstream detail");
-      },
+  const app = await createApp({
+    async signUp() {
+      calls++;
+      if (calls === 3) throw new Error("private upstream detail");
     },
-    { confirm: vi.fn(), resend: vi.fn() },
-    { login: vi.fn() },
-  );
+    confirm: vi.fn(),
+    resend: vi.fn(),
+    login: vi.fn(),
+    refresh: vi.fn(),
+  });
   onTestFinished(() => app.close());
   await app.listen(0, "127.0.0.1");
   const url = (await app.getUrl()) + "/v1/accounts";

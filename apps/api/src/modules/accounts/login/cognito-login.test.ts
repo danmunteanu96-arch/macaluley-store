@@ -1,6 +1,19 @@
-import { TooManyRequestsException, type InitiateAuthCommandOutput } from "@aws-sdk/client-cognito-identity-provider";
+import {
+  CognitoIdentityProviderClient,
+  TooManyRequestsException,
+  type InitiateAuthCommand,
+  type InitiateAuthCommandOutput,
+} from "@aws-sdk/client-cognito-identity-provider";
 import { expect, test, vi } from "vitest";
-import { CognitoLogin } from "./cognito-login";
+import { CognitoAccountsService } from "../cognito/cognito-accounts.service";
+
+function fixture() {
+  const cognito = new CognitoIdentityProviderClient({});
+  const client: { send(command: InitiateAuthCommand): Promise<InitiateAuthCommandOutput> } = cognito;
+  const send = vi.spyOn(client, "send");
+  const login = new CognitoAccountsService(cognito, async () => "test-client");
+  return { send, login };
+}
 
 const credentials = { email: "ana@example.com", password: "test-password" };
 
@@ -10,13 +23,14 @@ const incompleteResponses: InitiateAuthCommandOutput[] = [
 ];
 
 test.each(incompleteResponses)("does not expose a challenge session or incomplete tokens", async (response) => {
-  const login = new CognitoLogin({ send: vi.fn().mockResolvedValue(response) }, async () => "test-client");
+  const { send, login } = fixture();
+  send.mockResolvedValue(response);
   await expect(login.login(credentials)).rejects.toMatchObject({ name: "LoginError", reason: "unavailable" });
 });
 
 test("maps Cognito throttling without keeping the provider message", async () => {
-  const send = vi.fn().mockRejectedValue(new TooManyRequestsException({ $metadata: {}, message: "private detail" }));
-  const login = new CognitoLogin({ send }, async () => "test-client");
+  const { send, login } = fixture();
+  send.mockRejectedValue(new TooManyRequestsException({ $metadata: {}, message: "private detail" }));
   await expect(login.login(credentials)).rejects.toMatchObject({
     name: "LoginError", reason: "rate_limited", message: "rate_limited",
   });

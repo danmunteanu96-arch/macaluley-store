@@ -1,4 +1,4 @@
-import { RemovalPolicy, Stack } from "aws-cdk-lib";
+import { Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import { HttpMethod, HttpNoneAuthorizer, type HttpApi } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { UserPool } from "aws-cdk-lib/aws-cognito";
@@ -41,6 +41,10 @@ export class Registration extends Construct {
       preventUserExistenceErrors: true,
       disableOAuth: true,
       authFlows: { userPassword: true, userSrp: true, custom: true },
+      accessTokenValidity: Duration.minutes(15),
+      idTokenValidity: Duration.minutes(15),
+      refreshTokenValidity: Duration.days(30),
+      enableTokenRevocation: true,
     });
     const parameterName = `/store/${environment}/accounts/client-id`;
     new StringParameter(this, "ClientId", { parameterName, stringValue: client.userPoolClientId });
@@ -61,6 +65,7 @@ export class Registration extends Construct {
       ConfirmAccount: "/v1/accounts/confirm",
       ResendConfirmation: "/v1/accounts/resend-confirmation",
       Login: "/v1/accounts/login",
+      RefreshSession: "/v1/accounts/refresh",
     } as const;
     for (const [name, path] of Object.entries(routes)) {
       api.addRoutes({

@@ -2,6 +2,7 @@ import {
   CodeMismatchException,
   CognitoIdentityProviderClient,
   ConfirmSignUpCommand,
+  GetTokensFromRefreshTokenCommand,
   InitiateAuthCommand,
   NotAuthorizedException,
   UserNotConfirmedException,
@@ -121,3 +122,59 @@ test.each([NotAuthorizedException, UserNotFoundException, UserNotConfirmedExcept
     });
   },
 );
+
+test("refresh exchanges the existing refresh token for new access and ID tokens without logging or caching them", async ({ onTestFinished }) => {
+  vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const ssm: { send(command: GetParameterCommand): Promise<GetParameterCommandOutput> } = SSMClient.prototype;
+  vi.spyOn(ssm, "send").mockResolvedValue({ $metadata: {}, Parameter: { Value: "test-client" } });
+  const cognito: { send(command: GetTokensFromRefreshTokenCommand): Promise<unknown> } = CognitoIdentityProviderClient.prototype;
+  const send = vi.spyOn(cognito, "send").mockResolvedValue({
+    AuthenticationResult: { AccessToken: "new-access", IdToken: "new-id" },
+  });
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const refreshToken = "existing-refresh-token";
+  const result = await handler(event("/v1/accounts/refresh", { refreshToken }), context, () => {});
+  if (!result || typeof result === "string") throw new Error("Expected a Lambda HTTP response");
+  expect(result.statusCode).toBe(200);
+  expect(result.headers?.["cache-control"]).toBe("no-store");
+  expect(JSON.parse(result.body ?? "{}")).toEqual({ accessToken: "new-access", idToken: "new-id" });
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(GetTokensFromRefreshTokenCommand));
+  expect(send.mock.calls[0][0].input).toEqual({ ClientId: "test-client", RefreshToken: refreshToken });
+  for (const token of [refreshToken, "new-access", "new-id"]) expect(JSON.stringify(log.mock.calls)).not.toContain(token);
+});
+
+test.each(["expired", "revoked"])("refresh returns a safe 401 for a refresh token that is %s", async (reason) => {
+  const cognito: { send(command: GetTokensFromRefreshTokenCommand): Promise<unknown> } = CognitoIdentityProviderClient.prototype;
+  vi.spyOn(cognito, "send").mockRejectedValue(new NotAuthorizedException({
+    $metadata: {}, message: "private Cognito detail: " + reason,
+  }));
+  vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+  try {
+    const ssm: { send(command: GetParameterCommand): Promise<GetParameterCommandOutput> } = SSMClient.prototype;
+    vi.spyOn(ssm, "send").mockResolvedValue({ $metadata: {}, Parameter: { Value: "test-client" } });
+    const result = await handler(event("/v1/accounts/refresh", { refreshToken: "session-token" }), context, () => {});
+    if (!result || typeof result === "string") throw new Error("Expected a Lambda HTTP response");
+    expect(result.statusCode).toBe(401);
+    expect(result.headers?.["cache-control"]).toBe("no-store");
+    expect(JSON.parse(result.body ?? "{}")).toEqual({
+      status: 401, code: "SESSION_REFRESH_REJECTED", title: "Session renewal failed", requestId: expect.any(String),
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+test("refresh rejects missing or extra input without calling Cognito", async ({ onTestFinished }) => {
+  vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const cognito: { send(command: GetTokensFromRefreshTokenCommand): Promise<unknown> } = CognitoIdentityProviderClient.prototype;
+  const send = vi.spyOn(cognito, "send");
+  for (const body of [{}, { refreshToken: " " }, { refreshToken: "test-token", accessToken: "unexpected" }]) {
+    const result = await handler(event("/v1/accounts/refresh", body), context, () => {});
+    if (!result || typeof result === "string") throw new Error("Expected a Lambda HTTP response");
+    expect(result.statusCode).toBe(400);
+    expect(JSON.parse(result.body ?? "{}")).toMatchObject({ code: "INVALID_REQUEST" });
+  }
+  expect(send).not.toHaveBeenCalled();
+});
