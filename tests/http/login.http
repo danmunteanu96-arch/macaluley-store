@@ -1,0 +1,56 @@
+# Run against AWS dev. Keep real credentials and tokens in environment variables only.
+# npm exec -- httpyac send tests/http/login.http --name loginConfirmedAccount --output none --output-failed none
+# Use --name readProfileWithLoginToken to sign in and call /me in the same run.
+# Run the other named checks separately. Do not use verbose, JSON, or exchange output with credentials.
+
+### Confirmed account receives three tokens
+# @name loginConfirmedAccount
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/login
+Content-Type: application/json
+
+{
+  "email": "{{$processEnv STORE_DEV_ACCOUNT_EMAIL}}",
+  "password": "{{$processEnv STORE_DEV_ACCOUNT_PASSWORD}}"
+}
+
+?? status == 200
+?? header cache-control == no-store
+?? body accessToken exists
+?? body idToken exists
+?? body refreshToken exists
+
+### Unconfirmed account does not receive tokens
+# @name rejectUnconfirmedAccount
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/login
+Content-Type: application/json
+
+{
+  "email": "{{$processEnv STORE_DEV_UNCONFIRMED_EMAIL}}",
+  "password": "{{$processEnv STORE_DEV_UNCONFIRMED_PASSWORD}}"
+}
+
+?? status == 401
+?? body code == LOGIN_REJECTED
+
+### Fresh login access token can open the caller's profile
+# @name readProfileWithLoginToken
+# @ref loginConfirmedAccount
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me
+Authorization: Bearer {{loginConfirmedAccount.accessToken}}
+
+?? status == 200
+?? body sub == {{$processEnv STORE_DEV_ACCOUNT_SUB}}
+
+### Expired access token cannot open the profile
+# @name rejectExpiredAccessToken
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me
+Authorization: Bearer {{$processEnv STORE_DEV_EXPIRED_ACCESS_TOKEN}}
+
+?? status == 401
+
+### Validly signed access token from another pool cannot open the profile
+# @name rejectWrongIssuer
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me
+Authorization: Bearer {{$processEnv STORE_DEV_OTHER_POOL_ACCESS_TOKEN}}
+
+?? status == 401

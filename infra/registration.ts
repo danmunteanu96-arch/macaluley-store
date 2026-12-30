@@ -40,6 +40,7 @@ export class Registration extends Construct {
       generateSecret: false,
       preventUserExistenceErrors: true,
       disableOAuth: true,
+      authFlows: { userPassword: true, userSrp: true, custom: true },
     });
     const parameterName = `/store/${environment}/accounts/client-id`;
     new StringParameter(this, "ClientId", { parameterName, stringValue: client.userPoolClientId });
@@ -59,6 +60,7 @@ export class Registration extends Construct {
       Registration: "/v1/accounts",
       ConfirmAccount: "/v1/accounts/confirm",
       ResendConfirmation: "/v1/accounts/resend-confirmation",
+      Login: "/v1/accounts/login",
     } as const;
     for (const [name, path] of Object.entries(routes)) {
       api.addRoutes({
