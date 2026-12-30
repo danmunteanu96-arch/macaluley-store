@@ -4,7 +4,8 @@ import {
   RegistrationPasswordRejected,
   RegistrationRateLimited,
   RegistrationUnavailable,
-} from "../modules/accounts/registration.errors";
+} from "../modules/accounts/registration/registration.errors";
+import { ProblemException } from "./problem.exception";
 
 @Catch()
 export class ProblemFilter implements ExceptionFilter {
@@ -27,7 +28,9 @@ export class ProblemFilter implements ExceptionFilter {
       429: ["RATE_LIMITED", "Too many requests"],
       503: ["SERVICE_UNAVAILABLE", "Registration temporarily unavailable"],
     };
-    const [code, title] = problems[status] ?? ["INTERNAL_ERROR", "Internal server error"];
+    const [code, title] = error instanceof ProblemException
+      ? [error.code, error.title]
+      : problems[status] ?? ["INTERNAL_ERROR", "Internal server error"];
     res
       .status(status)
       .set("Cache-Control", "no-store")

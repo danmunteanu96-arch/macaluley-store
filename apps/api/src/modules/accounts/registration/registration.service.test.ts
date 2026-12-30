@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import type { RegistrationInput } from "./registration.contract";
 import { AccountAlreadyExists } from "./registration.errors";
 import { RegistrationService } from "./registration.service";

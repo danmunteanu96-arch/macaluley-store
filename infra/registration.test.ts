@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import { App, Stack } from "aws-cdk-lib";
 import { HttpApi } from "aws-cdk-lib/aws-apigatewayv2";
 import { Function, Code, Runtime } from "aws-cdk-lib/aws-lambda";
@@ -19,6 +19,9 @@ test("registration attaches the public route and grants only the configured SSM 
     RouteKey: "POST /v1/accounts",
     AuthorizationType: "NONE",
   });
+  for (const route of ["POST /v1/accounts/confirm", "POST /v1/accounts/resend-confirmation"]) {
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: route, AuthorizationType: "NONE" });
+  }
   template.hasResourceProperties("AWS::Cognito::UserPool", {
     UsernameAttributes: ["email"],
     UsernameConfiguration: { CaseSensitive: false },

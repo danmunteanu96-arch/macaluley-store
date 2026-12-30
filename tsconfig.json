@@ -10,5 +10,5 @@
     "esModuleInterop": true,
     "skipLibCheck": true
   },
-  "include": ["apps/**/*.ts", "infra/**/*.ts"]
+  "include": ["apps/**/*.ts", "infra/**/*.ts", "vitest.config.mts"]
 }

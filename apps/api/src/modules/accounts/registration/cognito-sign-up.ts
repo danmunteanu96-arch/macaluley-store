@@ -5,7 +5,6 @@ import {
   UsernameExistsException,
   type CognitoIdentityProviderClient,
 } from "@aws-sdk/client-cognito-identity-provider";
-import { GetParameterCommand, type SSMClient } from "@aws-sdk/client-ssm";
 import type { RegistrationInput, SignUpPort } from "./registration.contract";
 import {
   AccountAlreadyExists,
@@ -15,31 +14,14 @@ import {
 } from "./registration.errors";
 
 export class CognitoSignUp implements SignUpPort {
-  private clientId?: Promise<string>;
-
   constructor(
     private readonly cognito: Pick<CognitoIdentityProviderClient, "send">,
-    private readonly ssm: Pick<SSMClient, "send">,
-    private readonly parameterName: string,
+    private readonly clientId: () => Promise<string>,
   ) {}
 
-  private getClientId(): Promise<string> {
-    // Share the lookup within a warm Lambda; clear failed reads so later requests can retry.
-    return (this.clientId ??= this.ssm
-      .send(new GetParameterCommand({ Name: this.parameterName }))
-      .then(({ Parameter }) => {
-        if (!Parameter?.Value) throw new Error("Cognito client configuration is missing");
-        return Parameter.Value;
-      })
-      .catch(() => {
-        this.clientId = undefined;
-        throw new RegistrationUnavailable();
-      }));
-  }
-
   async signUp({ email, name, password }: RegistrationInput): Promise<void> {
-    const clientId = await this.getClientId();
     try {
+      const clientId = await this.clientId();
       await this.cognito.send(
         new SignUpCommand({
           ClientId: clientId,
