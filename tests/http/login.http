@@ -1,5 +1,6 @@
 # Run against AWS dev. Keep real credentials and tokens in environment variables only.
 # npm exec -- httpyac send tests/http/login.http --name loginConfirmedAccount --output none --output-failed none
+# Run /me checks only when the persistent profile endpoint is deployed and the test account has a saved profile.
 # Use --name readProfileWithLoginToken to sign in and call /me in the same run.
 # Run the other named checks separately. Do not use verbose, JSON, or exchange output with credentials.
 
@@ -36,6 +37,15 @@ Content-Type: application/json
 # @name readProfileWithLoginToken
 # @ref loginConfirmedAccount
 GET {{$processEnv STORE_DEV_API_URL}}/v1/me
+Authorization: Bearer {{loginConfirmedAccount.accessToken}}
+
+?? status == 200
+?? body sub == {{$processEnv STORE_DEV_ACCOUNT_SUB}}
+
+### A caller cannot select another account's profile
+# @name ignoreOtherProfileSubject
+# @ref loginConfirmedAccount
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me?sub={{$processEnv STORE_DEV_OTHER_ACCOUNT_SUB}}
 Authorization: Bearer {{loginConfirmedAccount.accessToken}}
 
 ?? status == 200

@@ -1,0 +1,48 @@
+# AWS dev only. Use a new inbox you control for each acceptance run.
+# npm exec -- httpyac send tests/http/registration.http --name registerTestAccount --output none --output-failed none
+# Use the same email and password for the subsequent confirmation and login checks.
+
+### Register an account
+# @name registerTestAccount
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts
+Content-Type: application/json
+
+{
+  "email": "{{$processEnv STORE_DEV_ACCOUNT_EMAIL}}",
+  "name": "AWS Dev Test",
+  "password": "{{$processEnv STORE_DEV_ACCOUNT_PASSWORD}}"
+}
+
+?? status == 202
+?? header cache-control == no-store
+?? body status == accepted
+
+### A duplicate account gets the same public response
+# @name duplicateRegistration
+# @ref registerTestAccount
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts
+Content-Type: application/json
+
+{
+  "email": "{{$processEnv STORE_DEV_ACCOUNT_EMAIL}}",
+  "name": "AWS Dev Test",
+  "password": "{{$processEnv STORE_DEV_ACCOUNT_PASSWORD}}"
+}
+
+?? status == 202
+?? header cache-control == no-store
+?? body status == accepted
+
+### A weak password is rejected before creating an account
+# @name rejectWeakRegistrationPassword
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts
+Content-Type: application/json
+
+{
+  "email": "{{$processEnv STORE_DEV_UNUSED_EMAIL}}",
+  "name": "AWS Dev Test",
+  "password": "weak"
+}
+
+?? status == 400
+?? body code == INVALID_REQUEST
