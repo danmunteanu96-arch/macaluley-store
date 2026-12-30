@@ -3,9 +3,9 @@ import { App, Stack } from "aws-cdk-lib";
 import { HttpApi } from "aws-cdk-lib/aws-apigatewayv2";
 import { Function, Code, Runtime } from "aws-cdk-lib/aws-lambda";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { Registration } from "./registration";
+import { configureInfrastructure } from "./main";
 
-test("registration attaches the public route and grants only the configured SSM parameter", () => {
+test("wires account routes and Cognito with access to only the configured SSM parameter", () => {
   const stack = new Stack(new App(), "Test");
   const api = new HttpApi(stack, "Api");
   const handler = new Function(stack, "Handler", {
@@ -13,7 +13,7 @@ test("registration attaches the public route and grants only the configured SSM 
     handler: "index.handler",
     code: Code.fromInline("exports.handler = () => {};"),
   });
-  new Registration(stack, "Accounts", { environment: "dev", api, handler });
+  configureInfrastructure(stack, { environment: "dev", api, handler });
   const template = Template.fromStack(stack);
   template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
     RouteKey: "POST /v1/accounts",
