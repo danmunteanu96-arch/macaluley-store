@@ -1,9 +1,3 @@
-export class AccountAlreadyExists extends Error {
-  constructor() {
-    super("An account already exists.");
-    this.name = "AccountAlreadyExists";
-  }
-}
 
 export class RegistrationPasswordRejected extends Error {
   constructor() {

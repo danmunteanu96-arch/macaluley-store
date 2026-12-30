@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { ConfirmationError } from "./confirmation.errors";
+import { ConfirmationError } from "../../../common/errors/accounts/confirmation.errors";
 import { ConfirmationService } from "./confirmation.service";
 
 test("confirm uses the normalized email and keeps leading zeros in the code", async () => {
@@ -11,10 +11,8 @@ test("confirm uses the normalized email and keeps leading zeros in the code", as
   expect(confirm).toHaveBeenCalledExactlyOnceWith({ email: "ana@example.com", code: "001234" });
 });
 
-test("resend returns the same response when the account is not eligible", async () => {
-  const resend = vi.fn<(email: string) => Promise<void>>()
-    .mockResolvedValueOnce(undefined)
-    .mockRejectedValueOnce(new ConfirmationError("resend_not_available"));
+test("resend normalizes the email and returns a neutral accepted response", async () => {
+  const resend = vi.fn<(email: string) => Promise<void>>().mockResolvedValue(undefined);
   const service = new ConfirmationService({ confirm: vi.fn(), resend });
 
   await expect(service.resend("ANA@example.com")).resolves.toEqual({ status: "accepted" });

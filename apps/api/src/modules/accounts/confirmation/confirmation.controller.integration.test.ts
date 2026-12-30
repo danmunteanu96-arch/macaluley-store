@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { createApp } from "../../../app";
-import { ConfirmationError } from "./confirmation.errors";
+import { ConfirmationError } from "../../../common/errors/accounts/confirmation.errors";
 
 test("Nest validates confirmation input and returns safe confirmation and resend results", async ({ onTestFinished }) => {
   const confirm = vi.fn()
@@ -9,7 +9,7 @@ test("Nest validates confirmation input and returns safe confirmation and resend
     .mockRejectedValueOnce(new ConfirmationError("expired_code"));
   const resend = vi.fn()
     .mockResolvedValueOnce(undefined)
-    .mockRejectedValueOnce(new ConfirmationError("resend_not_available"))
+    .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new ConfirmationError("rate_limited"));
 
   const app = await createApp({ signUp: vi.fn() }, { confirm, resend });

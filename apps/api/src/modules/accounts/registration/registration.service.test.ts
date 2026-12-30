@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { RegistrationInput } from "./registration.contract";
-import { AccountAlreadyExists } from "./registration.errors";
 import { RegistrationService } from "./registration.service";
 
 const input = { name: "  Ana Test  ", email: "ANA@example.com", password: "Safe-Test123!" };
 const accepted = { status: "accepted" };
 
-test("registration normalizes identity, not password; duplicates get the same result", async () => {
+test("registration normalizes identity, not password", async () => {
   const calls: RegistrationInput[] = [];
   const service = new RegistrationService({
     async signUp(user) {
       calls.push(user);
-      if (calls.length === 2) throw new AccountAlreadyExists();
     },
   });
   assert.deepEqual(await service.register(input), accepted);

@@ -5,13 +5,12 @@ import {
   type SignUpCommandInput, type SignUpCommandOutput,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { GetParameterCommand, SSMClient, type GetParameterCommandOutput } from "@aws-sdk/client-ssm";
-import { createCognitoClientIdReader } from "../infrastructure/cognito-client-id";
+import { createCognitoClientIdReader } from "./cognito-client-id";
 import { CognitoSignUp } from "./cognito-sign-up";
-import { AccountAlreadyExists } from "./registration.errors";
 
 const input = { name: "  Ana Test  ", email: "ANA@example.com", password: "Safe-Test123!" };
 
-test("AWS adapter uses the SSM client ID and sends only registration fields to Cognito", async () => {
+test("AWS adapter caches the client ID and treats duplicate sign-up as accepted", async () => {
   const parameterName = "/store/dev/accounts/client-id";
   const cognito = new CognitoIdentityProviderClient({});
   const ssm = new SSMClient({});
@@ -32,7 +31,7 @@ test("AWS adapter uses the SSM client ID and sends only registration fields to C
 
   const adapter = new CognitoSignUp(cognito, createCognitoClientIdReader(ssm, parameterName));
   await adapter.signUp(input);
-  await assert.rejects(adapter.signUp(input), AccountAlreadyExists);
+  await adapter.signUp(input);
   assert.equal(readParameter.mock.calls.length, 1);
   assert.deepEqual(
     commands,
