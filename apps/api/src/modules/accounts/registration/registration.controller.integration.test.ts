@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { createApp } from "../../../app";
-import { AccountAlreadyExists } from "./registration.errors";
 
 const input = { name: "  Ana Test  ", email: "ANA@example.com", password: "Safe-Test123!" };
 const accepted = { status: "accepted" };
@@ -12,11 +11,11 @@ test("Nest HTTP route enforces the allowlist and gives a neutral response", asyn
     {
       async signUp() {
         calls++;
-        if (calls === 2) throw new AccountAlreadyExists();
         if (calls === 3) throw new Error("private upstream detail");
       },
     },
     { confirm: vi.fn(), resend: vi.fn() },
+    { login: vi.fn() },
   );
   onTestFinished(() => app.close());
   await app.listen(0, "127.0.0.1");

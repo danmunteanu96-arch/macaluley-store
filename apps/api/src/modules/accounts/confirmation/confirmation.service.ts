@@ -1,5 +1,4 @@
 import type { ConfirmationInput, ConfirmationPort } from "./confirmation.contract";
-import { ConfirmationError } from "./confirmation.errors";
 
 export class ConfirmationService {
   constructor(private readonly accounts: ConfirmationPort) {}
@@ -9,11 +8,7 @@ export class ConfirmationService {
   }
 
   async resend(email: string): Promise<{ status: "accepted" }> {
-    try {
-      await this.accounts.resend(email.trim().toLowerCase());
-    } catch (error) {
-      if (!(error instanceof ConfirmationError && error.reason === "resend_not_available")) throw error;
-    }
+    await this.accounts.resend(email.trim().toLowerCase());
     return { status: "accepted" };
   }
 }

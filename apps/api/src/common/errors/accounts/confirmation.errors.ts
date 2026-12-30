@@ -3,7 +3,7 @@ const messages = {
   expired_code: "The confirmation code has expired.",
   rate_limited: "Too many confirmation requests.",
   unavailable: "Account confirmation is temporarily unavailable.",
-  resend_not_available: "A new code cannot be sent for this account.",
+
 } as const;
 
 export type ConfirmationFailure = keyof typeof messages;
