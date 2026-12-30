@@ -360,9 +360,49 @@
           }
         }
       }
+    },
+    "/v1/me": {
+      "get": {
+        "operationId": "getOwnProfile",
+        "description": "Returns the profile for the verified Cognito subject. The caller cannot choose another subject.",
+        "security": [{ "CognitoAccessToken": [] }],
+        "responses": {
+          "200": {
+            "description": "The caller's saved profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["sub", "name"],
+                  "properties": { "sub": { "type": "string" }, "name": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token. API Gateway may reject the request before it reaches the API."
+          },
+          "403": {
+            "description": "API Gateway rejected a token without the required scope."
+          },
+          "503": {
+            "description": "The profile is temporarily unavailable.",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          }
+        }
+      }
     }
   },
   "components": {
+    "securitySchemes": {
+      "CognitoAccessToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "A Cognito access token for this environment's app client, with the aws.cognito.signin.user.admin scope."
+      }
+    },
     "schemas": {
       "Problem": {
         "type": "object",

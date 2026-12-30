@@ -8,10 +8,15 @@ import type { NextFunction, Request, Response } from "express";
 import { ProblemFilter } from "./common/errors/http-error-handler/problem.filter";
 import { AccountsModule } from "./modules/accounts/accounts.module";
 import type { ConfirmationPort } from "./modules/accounts/confirmation/confirmation.contract";
+import type { ProfileService } from "./modules/accounts/profile/profile.service";
 import type { SignUpPort } from "./modules/accounts/registration/registration.contract";
 
-export async function createApp(signUp: SignUpPort, confirmation: ConfirmationPort): Promise<NestExpressApplication> {
-  @Module({ imports: [AccountsModule.register(signUp, confirmation)] })
+export async function createApp(
+  signUp: SignUpPort,
+  confirmation: ConfirmationPort,
+  profiles: Pick<ProfileService, "getOwnProfile">,
+): Promise<NestExpressApplication> {
+  @Module({ imports: [AccountsModule.register(signUp, confirmation, profiles)] })
   class ApiModule {}
 
   const app = await NestFactory.create<NestExpressApplication>(ApiModule, {
