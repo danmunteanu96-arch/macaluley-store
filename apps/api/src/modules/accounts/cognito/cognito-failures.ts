@@ -15,6 +15,7 @@ import {
 } from "@aws-sdk/client-cognito-identity-provider";
 import { ConfirmationError } from "../../../common/errors/accounts/confirmation.errors";
 import { LoginError } from "../../../common/errors/accounts/login.errors";
+import { LogoutError } from "../../../common/errors/accounts/logout.errors";
 import {
   RegistrationPasswordRejected,
   RegistrationRateLimited,
@@ -23,10 +24,18 @@ import {
 
 import { SessionRefreshError } from "../../../common/errors/accounts/session-refresh.errors";
 
-export type CognitoOperation = "signUp" | "confirm" | "resend" | "login" | "refresh";
+export type CognitoOperation = "signUp" | "confirm" | "resend" | "login" | "refresh" | "logout";
 
 // No error means an expected no-op. The caller gets the same result as a successful request.
 export function mapCognitoFailure(operation: CognitoOperation, error: unknown): Error | undefined {
+  if (operation === "logout") {
+    if (error instanceof NotAuthorizedException || error instanceof UserNotFoundException) {
+      return new LogoutError("rejected");
+    }
+    if (error instanceof TooManyRequestsException) return new LogoutError("rate_limited");
+    return new LogoutError("unavailable");
+  }
+
   if (operation === "refresh") {
     if (error instanceof NotAuthorizedException || error instanceof RefreshTokenReuseException) {
       return new SessionRefreshError("rejected");

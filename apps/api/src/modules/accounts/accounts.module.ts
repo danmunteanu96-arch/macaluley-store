@@ -4,21 +4,24 @@ import { ConfirmationController } from "./confirmation/confirmation.controller";
 import { ConfirmationService } from "./confirmation/confirmation.service";
 import type { LoginPort } from "./login/login.contract";
 import { LoginController, LOGIN_PORT } from "./login/login.controller";
+import type { LogoutPort } from "./logout/logout.contract";
+import { LogoutController, LOGOUT_PORT } from "./logout/logout.controller";
 import type { SignUpPort } from "./registration/registration.contract";
 import { RegistrationController } from "./registration/registration.controller";
 import { RegistrationService } from "./registration/registration.service";
 import type { SessionRefreshPort } from "./session-refresh/session-refresh.contract";
 import { SessionRefreshController, SESSION_REFRESH_PORT } from "./session-refresh/session-refresh.controller";
 
-export type AccountAuth = SignUpPort & ConfirmationPort & LoginPort & SessionRefreshPort;
+export type AccountAuth = SignUpPort & ConfirmationPort & LoginPort & SessionRefreshPort & LogoutPort;
 
 @Module({})
 export class AccountsModule {
   static register(auth: AccountAuth): DynamicModule {
     return {
       module: AccountsModule,
-      controllers: [RegistrationController, ConfirmationController, LoginController, SessionRefreshController],
+      controllers: [RegistrationController, ConfirmationController, LoginController, SessionRefreshController, LogoutController],
       providers: [
+        { provide: LOGOUT_PORT, useValue: auth },
         { provide: SESSION_REFRESH_PORT, useValue: auth },
         { provide: LOGIN_PORT, useValue: auth },
         { provide: RegistrationService, useValue: new RegistrationService(auth) },

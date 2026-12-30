@@ -1,0 +1,71 @@
+# AWS dev only. Use a dedicated test account: global logout affects all of its sessions.
+# npm exec -- httpyac send tests/http/logout.http --name rejectOtherSessionRefresh --output none --output-failed none
+# Keep credentials and tokens in environment variables. Run checks by name, not with --all.
+
+### Log in for the session that will sign out
+# @name loginForLogout
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/login
+Content-Type: application/json
+
+{
+  "email": "{{$processEnv STORE_DEV_ACCOUNT_EMAIL}}",
+  "password": "{{$processEnv STORE_DEV_ACCOUNT_PASSWORD}}"
+}
+
+?? status == 200
+
+### Open a second session for the same account
+# @name loginOtherSession
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/login
+Content-Type: application/json
+
+{
+  "email": "{{$processEnv STORE_DEV_ACCOUNT_EMAIL}}",
+  "password": "{{$processEnv STORE_DEV_ACCOUNT_PASSWORD}}"
+}
+
+?? status == 200
+
+### Sign out all Cognito sessions
+# @name logoutAllSessions
+# @ref loginForLogout
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/logout
+Authorization: Bearer {{loginForLogout.accessToken}}
+
+?? status == 204
+?? header cache-control == no-store
+
+### Another session's existing refresh token can no longer renew
+# @name rejectOtherSessionRefresh
+# @ref loginOtherSession
+# @ref logoutAllSessions
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{loginOtherSession.refreshToken}}" }
+
+?? status == 401
+?? body code == SESSION_REFRESH_REJECTED
+
+### Anonymous users cannot sign out an account
+# @name rejectAnonymousLogout
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts/logout
+
+?? status == 401
+
+### Run only when /me and the test account's saved profile are deployed.
+### API Gateway can still accept this access token before expiry, even after logout.
+# @name readProfileWithOldAccessToken
+# @ref logoutAllSessions
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me
+Authorization: Bearer {{loginForLogout.accessToken}}
+
+?? status == 200
+?? body sub == {{$processEnv STORE_DEV_ACCOUNT_SUB}}
+
+### After expiry, even an offline validator rejects a signed-out session's old access token.
+# @name rejectExpiredOldAccessToken
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me
+Authorization: Bearer {{$processEnv STORE_DEV_EXPIRED_SIGNED_OUT_ACCESS_TOKEN}}
+
+?? status == 401
