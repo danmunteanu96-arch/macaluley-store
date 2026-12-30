@@ -1,5 +1,8 @@
 import {
   CodeMismatchException,
+  ConfirmForgotPasswordCommand,
+  ExpiredCodeException,
+  ForgotPasswordCommand,
   CognitoIdentityProviderClient,
   ConfirmSignUpCommand,
   GetTokensFromRefreshTokenCommand,
@@ -226,4 +229,76 @@ test("logout does not report success if Cognito denies the access token", async 
   expect(JSON.parse(result.body ?? "{}")).toEqual({
     status: 401, code: "LOGOUT_REJECTED", title: "Sign-out failed", requestId: expect.any(String),
   });
+});
+
+function passwordResetFixture() {
+  vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+  const ssm: { send(command: GetParameterCommand): Promise<GetParameterCommandOutput> } = SSMClient.prototype;
+  vi.spyOn(ssm, "send").mockResolvedValue({ $metadata: {}, Parameter: { Value: "test-client" } });
+  const cognito: { send(command: ForgotPasswordCommand | ConfirmForgotPasswordCommand): Promise<unknown> } = CognitoIdentityProviderClient.prototype;
+  const send = vi.spyOn(cognito, "send");
+  const post = async (suffix: string, payload: object) => {
+    const result = await handler(event(`/v1/accounts/password-reset${suffix}`, payload), context, () => {});
+    if (!result || typeof result === "string") throw new Error("Expected a Lambda HTTP response");
+    return result;
+  };
+  return { send, post };
+}
+
+test("reset requests hide account existence and delivery details", async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const { send, post } = passwordResetFixture();
+  send.mockResolvedValueOnce({ CodeDeliveryDetails: { Destination: "a***@example.com" } });
+  send.mockRejectedValueOnce(new UserNotFoundException({ $metadata: {}, message: "No such user" }));
+  for (const email of ["ANA@example.com", "missing@example.com"]) {
+    const result = await post("", { email });
+    expect(result.statusCode).toBe(202);
+    expect(result.headers?.["cache-control"]).toBe("no-store");
+    expect(JSON.parse(result.body ?? "{}")).toEqual({ status: "accepted" });
+  }
+  expect(send.mock.calls[0][0]).toBeInstanceOf(ForgotPasswordCommand);
+  expect(send.mock.calls[0][0].input).toEqual({ ClientId: "test-client", Username: "ana@example.com" });
+});
+
+const resetInput = { email: "ANA@example.com", code: "001234", password: "New-Safe123!" };
+
+test("reset confirmation sends one Cognito command and does not log the code or password", async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const { send, post } = passwordResetFixture();
+  send.mockResolvedValue({ $metadata: {} });
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const result = await post("/confirm", resetInput);
+  expect(result.statusCode).toBe(204);
+  expect(result.body || "").toBe("");
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(ConfirmForgotPasswordCommand));
+  expect(send.mock.calls[0][0].input).toEqual({
+    ClientId: "test-client", Username: "ana@example.com", ConfirmationCode: "001234", Password: resetInput.password,
+  });
+  for (const value of [resetInput.code, resetInput.password]) expect(JSON.stringify(log.mock.calls)).not.toContain(value);
+});
+
+test.each([CodeMismatchException, ExpiredCodeException])("reset confirmation rejects an unusable code", async (Failure) => {
+  try {
+    const { send, post } = passwordResetFixture();
+    send.mockRejectedValue(new Failure({ $metadata: {}, message: "private Cognito detail" }));
+    const result = await post("/confirm", resetInput);
+    expect(result.statusCode).toBe(400);
+    expect(JSON.parse(result.body ?? "{}")).toEqual({
+      status: 400, code: "INVALID_PASSWORD_RESET_CODE", title: "Invalid or expired reset code", requestId: expect.any(String),
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(ConfirmForgotPasswordCommand));
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+test("reset validation rejects invalid email, code type, and weak password before calling Cognito", async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const { send, post } = passwordResetFixture();
+  for (const body of [{ ...resetInput, email: "not-email" }, { ...resetInput, code: 1234 }, { ...resetInput, password: "weak" }]) {
+    const result = await post("/confirm", body);
+    expect(result.statusCode).toBe(400);
+    expect(JSON.parse(result.body ?? "{}")).toMatchObject({ code: "INVALID_REQUEST" });
+  }
+  expect(send).not.toHaveBeenCalled();
 });

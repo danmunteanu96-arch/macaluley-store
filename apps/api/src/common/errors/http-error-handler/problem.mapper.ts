@@ -2,6 +2,7 @@ import { HttpException } from "@nestjs/common";
 import { ConfirmationError, type ConfirmationFailure } from "../accounts/confirmation.errors";
 import { LoginError, type LoginFailure } from "../accounts/login.errors";
 import { LogoutError, type LogoutFailure } from "../accounts/logout.errors";
+import { PasswordResetError, type PasswordResetFailure } from "../accounts/password-reset.errors";
 import {
   RegistrationPasswordRejected,
   RegistrationRateLimited,
@@ -45,7 +46,15 @@ const logoutProblems = {
   unavailable: { status: 503, code: "SERVICE_UNAVAILABLE", title: "Sign-out temporarily unavailable" },
 } satisfies Record<LogoutFailure, ProblemDetails>;
 
+const passwordResetProblems = {
+  invalid_code: { status: 400, code: "INVALID_PASSWORD_RESET_CODE", title: "Invalid or expired reset code" },
+  password_rejected: { status: 400, code: "PASSWORD_REJECTED", title: "New password rejected" },
+  rate_limited: { status: 429, code: "RATE_LIMITED", title: "Too many requests" },
+  unavailable: { status: 503, code: "SERVICE_UNAVAILABLE", title: "Password reset temporarily unavailable" },
+} satisfies Record<PasswordResetFailure, ProblemDetails>;
+
 export function describeProblem(error: unknown): ProblemDetails {
+  if (error instanceof PasswordResetError) return passwordResetProblems[error.reason];
   if (error instanceof LogoutError) return logoutProblems[error.reason];
   if (error instanceof SessionRefreshError) return sessionRefreshProblems[error.reason];
   if (error instanceof LoginError) return loginProblems[error.reason];

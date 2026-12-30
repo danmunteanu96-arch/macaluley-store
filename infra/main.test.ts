@@ -24,6 +24,8 @@ test("wires account routes and Cognito with access to only the configured SSM pa
     "POST /v1/accounts/resend-confirmation",
     "POST /v1/accounts/login",
     "POST /v1/accounts/refresh",
+    "POST /v1/accounts/password-reset",
+    "POST /v1/accounts/password-reset/confirm",
   ]) {
     template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: route, AuthorizationType: "NONE" });
   }
@@ -44,6 +46,7 @@ test("wires account routes and Cognito with access to only the configured SSM pa
     UsernameAttributes: ["email"],
     UsernameConfiguration: { CaseSensitive: false },
     AutoVerifiedAttributes: ["email"],
+    AccountRecoverySetting: { RecoveryMechanisms: [{ Name: "verified_email", Priority: 1 }] },
     AdminCreateUserConfig: { AllowAdminCreateUserOnly: false },
     Policies: {
       PasswordPolicy: Match.objectLike({
