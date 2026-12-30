@@ -5,15 +5,12 @@ import { Module, ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { NextFunction, Request, Response } from "express";
-import { ProblemFilter } from "./http/problem.filter";
+import { ProblemFilter } from "./common/errors/http-error-handler/problem.filter";
 import { AccountsModule } from "./modules/accounts/accounts.module";
 import type { ConfirmationPort } from "./modules/accounts/confirmation/confirmation.contract";
 import type { SignUpPort } from "./modules/accounts/registration/registration.contract";
 
-export async function createApp(
-  signUp: SignUpPort,
-  confirmation: ConfirmationPort,
-): Promise<NestExpressApplication> {
+export async function createApp(signUp: SignUpPort, confirmation: ConfirmationPort): Promise<NestExpressApplication> {
   @Module({ imports: [AccountsModule.register(signUp, confirmation)] })
   class ApiModule {}
 

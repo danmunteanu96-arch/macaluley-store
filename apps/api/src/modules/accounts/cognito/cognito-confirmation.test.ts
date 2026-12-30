@@ -45,9 +45,17 @@ test.each([
 });
 
 test.each([
-  [new UserNotFoundException(metadata), "resend_not_available"],
-  [new InvalidParameterException(metadata), "resend_not_available"],
-  [new NotAuthorizedException(metadata), "resend_not_available"],
+  new UserNotFoundException(metadata),
+  new InvalidParameterException(metadata),
+  new NotAuthorizedException(metadata),
+])("resend stays neutral for ineligible accounts (%s)", async (error) => {
+  const { send, adapter } = fixture();
+  send.mockRejectedValue(error);
+
+  await expect(adapter.resend(input.email)).resolves.toBeUndefined();
+});
+
+test.each([
   [new LimitExceededException(metadata), "rate_limited"],
   [new TooManyRequestsException(metadata), "rate_limited"],
   [new Error("network failure"), "unavailable"],

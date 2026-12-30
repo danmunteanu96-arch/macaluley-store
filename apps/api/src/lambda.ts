@@ -3,9 +3,9 @@ import { CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-
 import { SSMClient } from "@aws-sdk/client-ssm";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2, Handler } from "aws-lambda";
 import { createApp } from "./app";
-import { createCognitoClientIdReader } from "./modules/accounts/infrastructure/cognito-client-id";
-import { CognitoConfirmation } from "./modules/accounts/confirmation/cognito-confirmation";
-import { CognitoSignUp } from "./modules/accounts/registration/cognito-sign-up";
+import { createCognitoClientIdReader } from "./modules/accounts/cognito/cognito-client-id";
+import { CognitoConfirmation } from "./modules/accounts/cognito/cognito-confirmation";
+import { CognitoSignUp } from "./modules/accounts/cognito/cognito-sign-up";
 
 type Proxy = ReturnType<typeof serverlessExpress<APIGatewayProxyEventV2, APIGatewayProxyResultV2>>;
 let proxy: Promise<Proxy> | undefined;

@@ -4,7 +4,6 @@ import * as errors from "./registration.errors";
 
 test("registration errors have clear names and fixed messages", () => {
   const messages = {
-    AccountAlreadyExists: "An account already exists.",
     RegistrationPasswordRejected: "The password does not meet the registration policy.",
     RegistrationRateLimited: "Too many registration requests.",
     RegistrationUnavailable: "Registration is temporarily unavailable.",
