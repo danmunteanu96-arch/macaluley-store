@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findTask, markReady } from './project-status.mjs';
+import { findTasks, markReady } from './project-status.mjs';
 import { taskBranch } from './start-task.mjs';
 
 const repository = 'owner/repo';
@@ -14,28 +14,35 @@ const pull = {
 };
 
 test('identifies the task from the merged branch without requiring a PR note', () => {
-  assert.equal(findTask([pull], repository, sha), 12);
+  assert.deepEqual(findTasks([pull], repository, sha), [12]);
   assert.equal(taskBranch(12, '[1.6] Logout'), 'feat/12-logout');
+});
+
+test('a single merged branch can move both password-reset tickets without PR metadata', () => {
+  const reset = { ...pull, head: { ...pull.head, ref: 'feat/13+14-password-reset' } };
+  assert.deepEqual(findTasks([reset], repository, sha), [13, 14]);
+  assert.equal(taskBranch([13, 14], '[1.7] Resetare parolă'), 'feat/13+14-resetare-parola');
+  assert.throws(() => findTasks([{ ...reset, body: 'Refs #13' }], repository, sha), /conflicting/i);
 });
 
 test('supports the existing branch via a standalone Refs line without closing the issue', () => {
   const legacy = { ...pull, head: { ...pull.head, ref: 'feat/account-logout' } };
-  assert.equal(findTask([{ ...legacy, body: 'Summary\n\nRefs #12\n' }], repository, sha), 12);
-  assert.equal(findTask([{ ...legacy, body: 'Closes #12' }], repository, sha), null);
+  assert.deepEqual(findTasks([{ ...legacy, body: 'Summary\n\nRefs #12\n' }], repository, sha), [12]);
+  assert.deepEqual(findTasks([{ ...legacy, body: 'Closes #12' }], repository, sha), []);
 });
 
 test('ignores PRs not merged into main at exactly the tested SHA', () => {
-  assert.equal(findTask([
+  assert.deepEqual(findTasks([
     { ...pull, merged_at: null },
     { ...pull, merge_commit_sha: 'different' },
     { ...pull, base: { ...pull.base, ref: 'dev' } },
     { ...pull, head: { ...pull.head, repo: { full_name: 'someone/fork' } } },
-  ], repository, sha), null);
+  ], repository, sha), []);
 });
 
 test('fails rather than updating an ambiguous ticket', () => {
-  assert.throws(() => findTask([{ ...pull, body: 'Refs #13' }], repository, sha), /conflicting/i);
-  assert.throws(() => findTask([pull, { ...pull, number: 19 }], repository, sha), /multiple/i);
+  assert.throws(() => findTasks([{ ...pull, body: 'Refs #13' }], repository, sha), /conflicting/i);
+  assert.throws(() => findTasks([pull, { ...pull, number: 19 }], repository, sha), /multiple/i);
 });
 
 function project(issueStatus = 'In Progress') {

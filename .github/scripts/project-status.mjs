@@ -1,20 +1,24 @@
 import { pathToFileURL } from 'node:url';
 
-export function findTask(pulls, repository, sha) {
+export function findTasks(pulls, repository, sha) {
   const merged = pulls.filter(pr =>
     pr.merged_at && pr.merge_commit_sha === sha && pr.base.ref === 'main' &&
     pr.base.repo.full_name === repository && pr.head.repo?.full_name === repository
   );
   if (merged.length > 1) throw new Error('Multiple merged PRs match this commit');
-  if (!merged.length) return null;
+  if (!merged.length) return [];
 
   const { head, body } = merged[0];
-  const branch = head.ref.match(/^[a-z]+\/([1-9]\d*)-[a-z0-9][a-z0-9-]*$/)?.[1];
+  const branch = head.ref.match(/^[a-z]+\/([1-9]\d*(?:\+[1-9]\d*)*)-[a-z0-9][a-z0-9-]*$/)?.[1];
   const refs = [...(body ?? '').matchAll(/^Refs #([1-9]\d*)[ \t]*\r?$/gim)].map(m => m[1]);
-  const candidates = new Set([branch, ...refs].filter(Boolean).map(Number));
-  if (candidates.size > 1) throw new Error('Conflicting PR task references');
-  const number = [...candidates][0];
-  return Number.isSafeInteger(number) ? number : null;
+  const ids = values => [...new Set(values.map(Number))].sort((a, b) => a - b);
+  const branches = ids(branch?.split('+') ?? []);
+  const references = ids(refs);
+  if ((branches.length && references.length && branches.join() !== references.join()) ||
+      (!branches.length && references.length > 1)) throw new Error('Conflicting PR task references');
+  const numbers = branches.length ? branches : references;
+  if (!numbers.every(Number.isSafeInteger)) throw new Error('Invalid PR task number');
+  return numbers;
 }
 
 export async function markReady(graphql, repository, projectNumber, issueNumber) {
@@ -72,8 +76,8 @@ async function run() {
     'https://api.github.com/repos/' + repository + '/commits/' + sha + '/pulls?per_page=100',
     GITHUB_TOKEN
   );
-  const issue = findTask(pulls, repository, sha);
-  if (!issue) {
+  const issues = findTasks(pulls, repository, sha);
+  if (!issues.length) {
     console.log('No matching task for this main commit; no project update.');
     return;
   }
@@ -81,8 +85,10 @@ async function run() {
   const graphql = (query, variables) => github(
     'https://api.github.com/graphql', PROJECTS_TOKEN, { query, variables }
   );
-  const result = await markReady(graphql, repository, Number(PROJECT_NUMBER), issue);
-  console.log('Issue #' + issue + ': ' + (result === 'updated' ? 'Ready to Deploy' : 'unchanged'));
+  for (const issue of issues) {
+    const result = await markReady(graphql, repository, Number(PROJECT_NUMBER), issue);
+    console.log('Issue #' + issue + ': ' + (result === 'updated' ? 'Ready to Deploy' : 'unchanged'));
+  }
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
