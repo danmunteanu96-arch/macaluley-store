@@ -1,5 +1,4 @@
 import { HttpException } from "@nestjs/common";
-import { ProfileIdentityRejected, ProfileUnavailable } from "../accounts/profile.errors";
 import { ConfirmationError, type ConfirmationFailure } from "../accounts/confirmation.errors";
 import {
   RegistrationPasswordRejected,
@@ -11,7 +10,6 @@ type ProblemDetails = { status: number; code: string; title: string };
 
 const titles: Record<number, readonly [string, string]> = {
   400: ["INVALID_REQUEST", "Invalid request"],
-  401: ["UNAUTHORIZED", "Authentication required"],
   404: ["NOT_FOUND", "Not found"],
   413: ["PAYLOAD_TOO_LARGE", "Payload too large"],
   429: ["RATE_LIMITED", "Too many requests"],
@@ -28,10 +26,6 @@ const confirmationProblems = {
 
 export function describeProblem(error: unknown): ProblemDetails {
   if (error instanceof ConfirmationError) return confirmationProblems[error.reason];
-  if (error instanceof ProfileIdentityRejected) return problemForStatus(401);
-  if (error instanceof ProfileUnavailable) {
-    return { status: 503, code: "SERVICE_UNAVAILABLE", title: "Profile temporarily unavailable" };
-  }
   if (error instanceof RegistrationPasswordRejected) return problemForStatus(400);
   if (error instanceof RegistrationRateLimited) return problemForStatus(429);
   if (error instanceof RegistrationUnavailable) return problemForStatus(503);
