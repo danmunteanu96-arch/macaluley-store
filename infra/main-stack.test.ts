@@ -3,7 +3,31 @@ import { App, Stack } from "aws-cdk-lib";
 import { HttpApi } from "aws-cdk-lib/aws-apigatewayv2";
 import { Function, Code, Runtime } from "aws-cdk-lib/aws-lambda";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { configureInfrastructure } from "./main";
+import { Accounts } from "./accounts/accounts";
+import { MainStack } from "./main-stack";
+
+test("the deployable dev stack uses the packaged handlers and exposes the API URL", ({ expect }) => {
+  const stack = new MainStack(new App(), { assetPath: "tests/http" });
+  expect(stack.node.id).toBe("StoreDev");
+  expect(stack.stackName).toBe("store-dev");
+  const template = Template.fromStack(stack);
+  template.resourceCountIs("AWS::Lambda::Function", 2);
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "dist/apps/api/src/lambda.handler",
+    Runtime: "nodejs24.x",
+  });
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "dist/apps/workers/src/accounts/save-profile-after-sign-up-confirmation.handler",
+    Runtime: "nodejs24.x",
+  });
+  template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+    RouteKey: "GET /v1/me", AuthorizationType: "JWT",
+  });
+  template.hasResourceProperties("AWS::Cognito::UserPool", {
+    LambdaConfig: { PostConfirmation: Match.anyValue() },
+  });
+  template.hasOutput("ApiUrl", { Value: Match.anyValue() });
+});
 
 function synthesize(environment: "dev" | "prod"): Template {
   const stack = new Stack(new App(), "Test");
@@ -15,7 +39,7 @@ function synthesize(environment: "dev" | "prod"): Template {
   };
   const handler = new Function(stack, "Handler", functionProps);
   const profileWorker = new Function(stack, "ProfileWorker", functionProps);
-  configureInfrastructure(stack, { environment, api, handler, profileWorker });
+  new Accounts(stack, { environment, api, handler, profileWorker });
   return Template.fromStack(stack);
 }
 

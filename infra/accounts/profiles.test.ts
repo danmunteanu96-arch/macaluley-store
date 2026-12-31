@@ -3,7 +3,7 @@ import { App, Stack } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { HttpApi } from "aws-cdk-lib/aws-apigatewayv2";
 import { Code, Function, Runtime } from "aws-cdk-lib/aws-lambda";
-import { configureInfrastructure } from "./main";
+import { Accounts } from "./accounts";
 
 test("Cognito invokes the dedicated worker, whose only table permission is PutItem", () => {
   const stack = new Stack(new App(), "Test");
@@ -14,7 +14,7 @@ test("Cognito invokes the dedicated worker, whose only table permission is PutIt
   };
   const handler = new Function(stack, "Handler", props);
   const profileWorker = new Function(stack, "ProfileWorker", props);
-  configureInfrastructure(stack, { environment: "dev", api, handler, profileWorker });
+  new Accounts(stack, { environment: "dev", api, handler, profileWorker });
   const template = Template.fromStack(stack);
   const workerArn = { "Fn::GetAtt": [Match.stringLikeRegexp("^ProfileWorker"), "Arn"] };
   const table = Match.stringLikeRegexp("^AccountProfilesTable");

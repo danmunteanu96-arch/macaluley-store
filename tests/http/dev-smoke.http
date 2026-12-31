@@ -1,0 +1,13 @@
+### Registration reaches the Lambda and rejects invalid data
+POST {{$processEnv STORE_DEV_API_URL}}/v1/accounts
+Content-Type: application/json
+
+{ "name": "Dev smoke", "email": "invalid-email", "password": "weak" }
+
+?? status == 400
+?? body code == INVALID_REQUEST
+
+### API Gateway rejects anonymous profile requests
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me
+
+?? status == 401
