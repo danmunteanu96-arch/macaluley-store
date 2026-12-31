@@ -14,6 +14,7 @@ vi.mock("./app", () => ({
 }));
 
 beforeEach(() => {
+  vi.stubEnv("PROFILE_TABLE_NAME", "dev-profiles");
   vi.resetModules();
   configure.mockReset().mockReturnValue(run);
   run.mockReset().mockResolvedValue({ statusCode: 200 });
@@ -37,6 +38,15 @@ test("a failed cold start can retry after the client ID parameter is configured"
   await expect(invoke()).resolves.toEqual({ statusCode: 200 });
   expect(init).toHaveBeenCalledTimes(1);
   expect(configure).toHaveBeenCalledTimes(1);
+});
+
+test("requires the profile table configuration on cold start", async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+  vi.stubEnv("PROFILE_TABLE_NAME", undefined);
+
+  await expect(invoke()).rejects.toThrow("PROFILE_TABLE_NAME is required");
+  expect(configure).not.toHaveBeenCalled();
 });
 
 test("fails safely instead of returning an empty response if the bridge produces none", async ({ onTestFinished }) => {

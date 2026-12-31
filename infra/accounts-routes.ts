@@ -29,13 +29,20 @@ export function addAccountRoutes({ api, handler, issuer, clientId }: AccountRout
     });
   }
 
+  const authorizer = new HttpJwtAuthorizer("LogoutToken", issuer, { jwtAudience: [clientId] });
+  const authorizationScopes = ["aws.cognito.signin.user.admin"];
   api.addRoutes({
     path: "/v1/accounts/logout",
     methods: [HttpMethod.POST],
-    authorizer: new HttpJwtAuthorizer("LogoutToken", issuer, {
-      jwtAudience: [clientId],
-    }),
-    authorizationScopes: ["aws.cognito.signin.user.admin"],
+    authorizer,
+    authorizationScopes,
     integration: new HttpLambdaIntegration("Logout", handler),
+  });
+  api.addRoutes({
+    path: "/v1/me",
+    methods: [HttpMethod.GET],
+    authorizer,
+    // Nest checks token_use and scope so a validly signed ID token gets 401 rather than 403.
+    integration: new HttpLambdaIntegration("ReadOwnProfile", handler),
   });
 }

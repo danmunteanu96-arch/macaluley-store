@@ -248,6 +248,43 @@
         }
       }
     },
+    "/v1/me": {
+      "get": {
+        "operationId": "readOwnProfile",
+        "description": "Returns the caller's profile. Identity and role come from the validated Cognito access token. If the profile is missing, the API restores it from verified Cognito attributes for the same subject.",
+        "security": [{ "cognitoAccessToken": [] }],
+        "responses": {
+          "200": {
+            "description": "The caller's profile.",
+            "headers": { "Cache-Control": { "schema": { "const": "no-store" } } },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["sub", "email", "name", "role"],
+                  "properties": {
+                    "sub": { "type": "string" },
+                    "email": { "type": "string", "format": "email" },
+                    "name": { "type": "string" },
+                    "role": { "type": "string", "enum": ["buyer", "admin"] }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid access token from the configured Cognito pool and client is required. API Gateway may reject the request before the application runs."
+          },
+          "500": {
+            "description": "The profile could not be read or restored.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/accounts/logout": {
       "post": {
         "operationId": "logoutAccount",

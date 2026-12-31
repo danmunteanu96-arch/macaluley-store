@@ -14,7 +14,12 @@ export class MeController {
   @Header("Cache-Control", "no-store")
   read(@Headers("authorization") authorization: string | undefined): ReturnType<MeService["read"]> {
     const event = serverlessExpress.getCurrentInvoke().event as APIGatewayProxyEventV2WithJWTAuthorizer | undefined;
-    const identity = requireIdentity(accessIdentity(event?.requestContext.authorizer?.jwt?.claims));
+    const claims = event?.requestContext.authorizer?.jwt?.claims;
+    const identity = requireIdentity(accessIdentity(claims));
+    const scope = claims?.scope;
+    if (typeof scope !== "string" || !scope.split(" ").includes("aws.cognito.signin.user.admin")) {
+      throw new UnauthorizedException();
+    }
     const accessToken = /^Bearer +([A-Za-z0-9._~+/-]+=*)$/i.exec(authorization ?? "")?.[1];
     if (!accessToken) throw new UnauthorizedException();
     return this.me.read(identity, accessToken);

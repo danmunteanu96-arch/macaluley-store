@@ -1,11 +1,12 @@
 import { GetUserCommand, NotAuthorizedException, UserNotFoundException, type GetUserCommandOutput } from "@aws-sdk/client-cognito-identity-provider";
 import { UnauthorizedException } from "@nestjs/common";
+import type { ConfirmedProfile } from "../profile/profile.contract";
 
 interface CognitoUserReader {
   send(command: GetUserCommand): Promise<GetUserCommandOutput>;
 }
 
-export async function readCognitoConfirmedProfile(client: CognitoUserReader, accessToken: string) {
+export async function readCognitoConfirmedProfile(client: CognitoUserReader, accessToken: string): Promise<ConfirmedProfile> {
   let result: GetUserCommandOutput;
   try {
     result = await client.send(new GetUserCommand({ AccessToken: accessToken }));

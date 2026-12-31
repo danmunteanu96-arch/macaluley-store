@@ -8,7 +8,7 @@ import { ME_SERVICE, MeController } from "./me.controller";
 import { MeService } from "./me.service";
 
 type Claims = APIGatewayProxyEventV2WithJWTAuthorizer["requestContext"]["authorizer"]["jwt"]["claims"];
-const claims = { token_use: "access", sub: "own-sub" };
+const claims = { token_use: "access", sub: "own-sub", scope: "aws.cognito.signin.user.admin" };
 const confirmed = { sub: "own-sub", email: "verified@example.com", name: "Verified Cognito Name" };
 const saved = { sub: "own-sub", email: "persisted@example.com", name: "Persisted Name", createdAt: "2026-01-01", updatedAt: "2026-01-01" };
 const bearer = "Bearer access-token";
@@ -63,7 +63,9 @@ test.each([
   { jwt: claims },
   { jwt: claims, header: "Basic access-token" },
   { jwt: claims, header: "Bearer token, Bearer second" },
-  { jwt: { ...claims, token_use: "id" }, header: bearer },
+  { jwt: { token_use: "id", sub: claims.sub }, header: bearer },
+  { jwt: { token_use: "access", sub: claims.sub }, header: bearer },
+  { jwt: { ...claims, scope: "openid" }, header: bearer },
 ])("rejects unauthenticated HTTP requests (%j)", async ({ jwt, header }) => {
   const { request, lookup } = await setup();
   const result = await request(jwt, header);

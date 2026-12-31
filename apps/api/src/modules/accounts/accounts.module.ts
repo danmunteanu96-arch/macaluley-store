@@ -6,6 +6,8 @@ import type { LoginPort } from "./login/login.contract";
 import { LoginController, LOGIN_PORT } from "./login/login.controller";
 import type { LogoutPort } from "./logout/logout.contract";
 import { LogoutController, LOGOUT_PORT } from "./logout/logout.controller";
+import { MeController, ME_SERVICE } from "./me/me.controller";
+import type { MeService } from "./me/me.service";
 import type { PasswordResetPort } from "./password-reset/password-reset.contract";
 import { PasswordResetController, PASSWORD_RESET_PORT } from "./password-reset/password-reset.controller";
 import type { SignUpPort } from "./registration/registration.contract";
@@ -18,14 +20,15 @@ export type AccountAuth = SignUpPort & ConfirmationPort & LoginPort & SessionRef
 
 @Module({})
 export class AccountsModule {
-  static register(auth: AccountAuth): DynamicModule {
+  static register(auth: AccountAuth, me?: MeService): DynamicModule {
     return {
       module: AccountsModule,
       controllers: [
         RegistrationController, ConfirmationController, LoginController, SessionRefreshController, LogoutController,
-        PasswordResetController,
+        PasswordResetController, ...(me ? [MeController] : []),
       ],
       providers: [
+        ...(me ? [{ provide: ME_SERVICE, useValue: me }] : []),
         { provide: PASSWORD_RESET_PORT, useValue: auth },
         { provide: LOGOUT_PORT, useValue: auth },
         { provide: SESSION_REFRESH_PORT, useValue: auth },

@@ -1,22 +1,17 @@
 import { UnauthorizedException } from "@nestjs/common";
 import type { AuthenticatedIdentity } from "./access";
 
-interface OwnProfile {
-  sub: string;
-  email: string;
-  name: string;
-}
+import type { ConfirmedProfile, ProfileRepository } from "../profile/profile.contract";
 
-interface ProfileAccess {
-  findBySub(sub: string): Promise<OwnProfile | undefined>;
-  readConfirmed(accessToken: string): Promise<OwnProfile>;
-  provision(profile: OwnProfile): Promise<void>;
+interface ProfileAccess extends Pick<ProfileRepository, "findBySub"> {
+  readConfirmed(accessToken: string): Promise<ConfirmedProfile>;
+  provision(profile: ConfirmedProfile): Promise<void>;
 }
 
 export class MeService {
   constructor(private readonly profiles: ProfileAccess) {}
 
-  async read({ sub, role }: AuthenticatedIdentity, accessToken: string): Promise<OwnProfile & { role: typeof role }> {
+  async read({ sub, role }: AuthenticatedIdentity, accessToken: string): Promise<ConfirmedProfile & { role: typeof role }> {
     let profile = await this.profiles.findBySub(sub);
     if (!profile) {
       const confirmed = await this.profiles.readConfirmed(accessToken);
