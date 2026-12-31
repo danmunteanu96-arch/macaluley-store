@@ -1,6 +1,6 @@
 # Run against AWS dev. Keep real credentials and tokens in environment variables only.
 # npm exec -- httpyac send tests/http/login.http --name loginConfirmedAccount --output none --output-failed none
-# Run /me checks only when the persistent profile endpoint is deployed and the test account has a saved profile.
+# Run /me checks after deployment. The standard test account must not be in the admin group.
 # Use --name readProfileWithLoginToken to sign in and call /me in the same run.
 # Run the other named checks separately. Do not use verbose, JSON, or exchange output with credentials.
 
@@ -40,16 +40,45 @@ GET {{$processEnv STORE_DEV_API_URL}}/v1/me
 Authorization: Bearer {{loginConfirmedAccount.accessToken}}
 
 ?? status == 200
+?? header cache-control == no-store
 ?? body sub == {{$processEnv STORE_DEV_ACCOUNT_SUB}}
+?? body email == {{$processEnv STORE_DEV_ACCOUNT_EMAIL}}
+?? body name == {{$processEnv STORE_DEV_ACCOUNT_NAME}}
+?? body role == buyer
 
 ### A caller cannot select another account's profile
 # @name ignoreOtherProfileSubject
 # @ref loginConfirmedAccount
-GET {{$processEnv STORE_DEV_API_URL}}/v1/me?sub={{$processEnv STORE_DEV_OTHER_ACCOUNT_SUB}}
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me?sub={{$processEnv STORE_DEV_OTHER_ACCOUNT_SUB}}&role=admin
 Authorization: Bearer {{loginConfirmedAccount.accessToken}}
 
 ?? status == 200
 ?? body sub == {{$processEnv STORE_DEV_ACCOUNT_SUB}}
+?? body role == buyer
+
+### Missing access token cannot open the profile
+# @name rejectMissingAccessToken
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me
+
+?? status == 401
+
+### A valid ID token cannot open the profile
+# @name rejectIdToken
+# @ref loginConfirmedAccount
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me
+Authorization: Bearer {{loginConfirmedAccount.idToken}}
+
+?? status == 401
+
+### A caller in the admin group still reads only their own profile
+# @name readAdminOwnProfile
+GET {{$processEnv STORE_DEV_API_URL}}/v1/me?sub={{$processEnv STORE_DEV_OTHER_ACCOUNT_SUB}}
+Authorization: Bearer {{$processEnv STORE_DEV_ADMIN_ACCESS_TOKEN}}
+
+?? status == 200
+?? header cache-control == no-store
+?? body sub == {{$processEnv STORE_DEV_ADMIN_SUB}}
+?? body role == admin
 
 ### Expired access token cannot open the profile
 # @name rejectExpiredAccessToken

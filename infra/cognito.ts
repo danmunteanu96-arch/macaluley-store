@@ -1,5 +1,5 @@
 import { Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
-import { AccountRecovery, UserPool, type UserPoolClient } from "aws-cdk-lib/aws-cognito";
+import { AccountRecovery, CfnUserPoolGroup, UserPool, type UserPoolClient } from "aws-cdk-lib/aws-cognito";
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import type { Function } from "aws-cdk-lib/aws-lambda";
 import { StringParameter } from "aws-cdk-lib/aws-ssm";
@@ -46,6 +46,7 @@ export class AccountsCognito extends Construct {
       refreshTokenValidity: Duration.days(30),
       enableTokenRevocation: true,
     });
+    new CfnUserPoolGroup(this, "AdminGroup", { groupName: "admin", userPoolId: this.pool.userPoolId });
     const parameterName = `/store/${environment}/accounts/client-id`;
     new StringParameter(this, "ClientId", { parameterName, stringValue: this.client.userPoolClientId });
 

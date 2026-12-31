@@ -19,7 +19,8 @@ export function configureInfrastructure(
   { environment, api, handler, profileWorker }: InfrastructureProps,
 ): void {
   const cognito = new AccountsCognito(scope, "Accounts", { environment, handler });
-  new AccountProfiles(scope, "AccountProfiles", { environment, profileWorker });
+  const profiles = new AccountProfiles(scope, "AccountProfiles", { environment, profileWorker });
+  profiles.grantReadAndRepairTo(handler);
   cognito.pool.addTrigger(UserPoolOperation.POST_CONFIRMATION, profileWorker);
 
   addAccountRoutes({

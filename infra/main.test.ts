@@ -54,6 +54,13 @@ test("wires account routes and Cognito with access to only the configured SSM pa
     AuthorizationType: "JWT",
     AuthorizationScopes: ["aws.cognito.signin.user.admin"],
   });
+  template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+    RouteKey: "GET /v1/me",
+    AuthorizationType: "JWT",
+    AuthorizationScopes: Match.absent(),
+    AuthorizerId: { Ref: Match.stringLikeRegexp("^ApiLogoutToken") },
+  });
+  template.resourceCountIs("AWS::ApiGatewayV2::Authorizer", 1);
   template.hasResourceProperties("AWS::ApiGatewayV2::Authorizer", {
     AuthorizerType: "JWT",
     IdentitySource: ["$request.header.Authorization"],
@@ -78,6 +85,11 @@ test("wires account routes and Cognito with access to only the configured SSM pa
       }),
     },
   });
+  template.hasResourceProperties("AWS::Cognito::UserPoolGroup", {
+    GroupName: "admin",
+    UserPoolId: { Ref: Match.stringLikeRegexp("^AccountsPool") },
+    RoleArn: Match.absent(),
+  });
   template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
     GenerateSecret: false,
     PreventUserExistenceErrors: "ENABLED",
@@ -90,7 +102,10 @@ test("wires account routes and Cognito with access to only the configured SSM pa
   });
   template.hasResourceProperties("AWS::SSM::Parameter", { Name: "/store/dev/accounts/client-id", Type: "String" });
   template.hasResourceProperties("AWS::Lambda::Function", {
-    Environment: { Variables: { COGNITO_CLIENT_ID_PARAMETER: "/store/dev/accounts/client-id" } },
+    Environment: { Variables: {
+      COGNITO_CLIENT_ID_PARAMETER: "/store/dev/accounts/client-id",
+      PROFILE_TABLE_NAME: { Ref: Match.stringLikeRegexp("^AccountProfilesTable") },
+    } },
   });
   template.hasResourceProperties("AWS::IAM::Policy", {
     PolicyDocument: {
@@ -99,6 +114,11 @@ test("wires account routes and Cognito with access to only the configured SSM pa
           Action: "ssm:GetParameter",
           Effect: "Allow",
           Resource: { "Fn::Join": ["", Match.arrayWith([":parameter/store/dev/accounts/client-id"])] },
+        },
+        {
+          Action: ["dynamodb:GetItem", "dynamodb:PutItem"],
+          Effect: "Allow",
+          Resource: { "Fn::GetAtt": [Match.stringLikeRegexp("^AccountProfilesTable"), "Arn"] },
         },
       ],
     },

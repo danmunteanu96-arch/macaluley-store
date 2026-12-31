@@ -14,6 +14,8 @@ type ProblemDetails = { status: number; code: string; title: string };
 
 const titles: Record<number, readonly [string, string]> = {
   400: ["INVALID_REQUEST", "Invalid request"],
+  401: ["UNAUTHORIZED", "Authentication required"],
+  403: ["FORBIDDEN", "Forbidden"],
   404: ["NOT_FOUND", "Not found"],
   413: ["PAYLOAD_TOO_LARGE", "Payload too large"],
   429: ["RATE_LIMITED", "Too many requests"],

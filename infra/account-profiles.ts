@@ -32,4 +32,12 @@ export class AccountProfiles extends Construct {
       }),
     );
   }
+
+  grantReadAndRepairTo(handler: Function): void {
+    handler.addEnvironment("PROFILE_TABLE_NAME", this.table.tableName);
+    handler.addToRolePolicy(new PolicyStatement({
+      actions: ["dynamodb:GetItem", "dynamodb:PutItem"],
+      resources: [this.table.tableArn],
+    }));
+  }
 }

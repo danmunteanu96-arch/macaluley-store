@@ -6,6 +6,7 @@ import {
   CognitoIdentityProviderClient,
   ConfirmSignUpCommand,
   GetTokensFromRefreshTokenCommand,
+  GetUserCommand,
   GlobalSignOutCommand,
   InitiateAuthCommand,
   NotAuthorizedException,
@@ -16,9 +17,10 @@ import {
   TooManyRequestsException,
   UsernameExistsException,
 } from "@aws-sdk/client-cognito-identity-provider";
+import { DynamoDBClient, GetItemCommand, PutItemCommand, type GetItemCommandOutput } from "@aws-sdk/client-dynamodb";
 import { GetParameterCommand, SSMClient, type GetParameterCommandOutput } from "@aws-sdk/client-ssm";
 import type { APIGatewayProxyEventV2, Context } from "aws-lambda";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { handler } from "./lambda";
 
 function event(path: string, payload: object, authorization?: string): APIGatewayProxyEventV2 {
@@ -42,6 +44,58 @@ const context: Context = {
   getRemainingTimeInMillis: () => 1000,
   done() {}, fail() {}, succeed() {},
 };
+
+beforeEach(() => { vi.stubEnv("PROFILE_TABLE_NAME", "dev-profiles"); });
+afterEach(() => { vi.unstubAllEnvs(); });
+
+test("Lambda reads or repairs the caller's DynamoDB profile through the real route", async () => {
+  vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
+  const key = { PK: { S: "USER#own-sub" }, SK: { S: "PROFILE" } };
+  const dynamo: { send(command: GetItemCommand | PutItemCommand): Promise<GetItemCommandOutput> } = DynamoDBClient.prototype;
+  let Item: GetItemCommandOutput["Item"];
+  const send = vi.spyOn(dynamo, "send").mockImplementation(async command => {
+    if (command instanceof PutItemCommand) {
+      expect(command.input.ConditionExpression).toBe("attribute_not_exists(PK)");
+      Item = command.input.Item;
+      return { $metadata: {} };
+    }
+    expect(command.input).toEqual({ TableName: "dev-profiles", Key: key, ConsistentRead: true });
+    return { $metadata: {}, Item };
+  });
+  const cognito: { send(command: GetUserCommand): Promise<unknown> } = CognitoIdentityProviderClient.prototype;
+  const readConfirmed = vi.spyOn(cognito, "send").mockResolvedValue({
+    UserAttributes: [
+      { Name: "sub", Value: "own-sub" },
+      { Name: "email", Value: "verified@example.com" },
+      { Name: "email_verified", Value: "true" },
+      { Name: "name", Value: "Verified Buyer" },
+    ],
+  });
+  const base = event("/v1/me", {}, "Bearer test-access");
+  const request = {
+    ...base, routeKey: "GET /v1/me", body: undefined, rawQueryString: "sub=other&role=admin",
+    requestContext: {
+      ...base.requestContext, routeKey: "GET /v1/me", http: { ...base.requestContext.http, method: "GET" },
+      authorizer: { jwt: { claims: { sub: "own-sub", token_use: "access", scope: "aws.cognito.signin.user.admin" }, scopes: [] } },
+    },
+  };
+
+  for (let i = 0; i < 2; i++) {
+    const result = await handler(request, context, () => {});
+    if (!result || typeof result === "string") throw new Error("Expected a Lambda HTTP response");
+    expect(result.statusCode).toBe(200);
+    expect(result.headers?.["cache-control"]).toBe("no-store");
+    expect(JSON.parse(result.body ?? "{}")).toEqual({
+      sub: "own-sub", email: "verified@example.com", name: "Verified Buyer", role: "buyer",
+    });
+  }
+  expect(readConfirmed).toHaveBeenCalledExactlyOnceWith(expect.any(GetUserCommand));
+  expect(readConfirmed.mock.calls[0][0].input).toEqual({ AccessToken: "test-access" });
+  expect(send.mock.calls.map(([command]) => command.constructor.name)).toEqual([
+    "GetItemCommand", "PutItemCommand", "GetItemCommand", "GetItemCommand",
+  ]);
+  expect(Item).toMatchObject(key);
+});
 
 test("Lambda proxy preserves neutral registration and maps Cognito failures to safe HTTP problems", async ({ onTestFinished }) => {
   vi.stubEnv("COGNITO_CLIENT_ID_PARAMETER", "/store/dev/accounts/client-id");
