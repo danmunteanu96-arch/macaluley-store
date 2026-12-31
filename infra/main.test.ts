@@ -74,6 +74,11 @@ test("wires account routes and Cognito with access to only the configured SSM pa
       }),
     },
   });
+  template.hasResourceProperties("AWS::Cognito::UserPoolGroup", {
+    GroupName: "admin",
+    UserPoolId: { Ref: Match.stringLikeRegexp("^AccountsPool") },
+    RoleArn: Match.absent(),
+  });
   template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
     GenerateSecret: false,
     PreventUserExistenceErrors: "ENABLED",
