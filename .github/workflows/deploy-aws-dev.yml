@@ -1,0 +1,168 @@
+name: Deploy AWS Dev
+
+on:
+  workflow_dispatch:
+    inputs:
+      story:
+        description: Story identifier (for example S1)
+        required: true
+        type: string
+      version:
+        description: Release version (for example 0.1.0)
+        required: true
+        type: string
+      sha:
+        description: Exact green commit SHA from main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: store-aws-dev
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CDK_CLI_VERSION: '2.1153.0'
+
+jobs:
+  preview:
+    name: Preview AWS dev changes
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: aws-dev-preview
+    outputs:
+      digest: ${{ steps.assembly.outputs.digest }}
+      account: ${{ steps.assembly.outputs.account }}
+      region: ${{ steps.assembly.outputs.region }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      RELEASE_STORY: ${{ inputs.story }}
+      RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_SHA: ${{ inputs.sha }}
+      STORE_DEV_AWS_ACCOUNT: ${{ vars.STORE_DEV_AWS_ACCOUNT }}
+      STORE_DEV_AWS_REGION: ${{ vars.STORE_DEV_AWS_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Authorize the candidate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node .github/scripts/release-dev.mjs --verify-dispatch --story "$RELEASE_STORY" --version "$RELEASE_VERSION" --sha "$RELEASE_SHA"
+          git switch --detach "$RELEASE_SHA"
+      - name: Test and package
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run test:coverage
+          node --test ".github/scripts/*.test.mjs"
+          npm run build
+          mkdir -p .release/lambda/dist
+          cp package.json package-lock.json .release/lambda/
+          cp -R dist/apps .release/lambda/dist/
+          npm ci --omit=dev --prefix .release/lambda
+      - name: Synthesize and seal the CDK assembly
+        id: assembly
+        run: node .github/scripts/seal-dev-assembly.mjs
+      - name: Assume the AWS dev preview role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.STORE_DEV_PREVIEW_ROLE_ARN }}
+          aws-region: ${{ vars.STORE_DEV_AWS_REGION }}
+          allowed-account-ids: ${{ vars.STORE_DEV_AWS_ACCOUNT }}
+      - name: Diff against AWS dev without creating a change set
+        run: |
+          npx --yes "aws-cdk@$CDK_CLI_VERSION" diff StoreDev --app cdk.out --method template --no-color 2>&1 | tee .release/cdk-diff.txt
+          printf '### Preview: %s %s\n\nCommit: `%s`\n\nTarget: `store-dev` / `%s` / `%s`\n\nReview the diff step or the `cdk-diff.txt` artifact before approving Deploy.\n\n' "$RELEASE_STORY" "$RELEASE_VERSION" "$RELEASE_SHA" "$STORE_DEV_AWS_ACCOUNT" "$STORE_DEV_AWS_REGION" >> "$GITHUB_STEP_SUMMARY"
+          cat .release/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain the candidate and diff
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aws-dev-cloud-assembly-${{ github.run_id }}
+          path: |
+            .release/cloud-assembly.tgz
+            .release/cdk-diff.txt
+          retention-days: 14
+          include-hidden-files: true
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy approved AWS dev candidate
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: aws-dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_STORY: ${{ inputs.story }}
+      RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_SHA: ${{ inputs.sha }}
+      STORE_DEV_AWS_ACCOUNT: ${{ vars.STORE_DEV_AWS_ACCOUNT }}
+      STORE_DEV_AWS_REGION: ${{ vars.STORE_DEV_AWS_REGION }}
+      PREVIEW_ACCOUNT: ${{ needs.preview.outputs.account }}
+      PREVIEW_REGION: ${{ needs.preview.outputs.region }}
+      ASSEMBLY_DIGEST: ${{ needs.preview.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: aws-dev-cloud-assembly-${{ github.run_id }}
+          path: .release
+      - name: Verify the preview target and candidate
+        run: |
+          test "$STORE_DEV_AWS_ACCOUNT" = "$PREVIEW_ACCOUNT"
+          test "$STORE_DEV_AWS_REGION" = "$PREVIEW_REGION"
+          [[ "$ASSEMBLY_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  .release/cloud-assembly.tgz\n' "$ASSEMBLY_DIGEST" | sha256sum --check
+          mkdir -p .release/verified
+          tar -xzf .release/cloud-assembly.tgz -C .release/verified
+          npm ci
+      - name: Assume the AWS dev deploy role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.STORE_DEV_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.STORE_DEV_AWS_REGION }}
+          allowed-account-ids: ${{ vars.STORE_DEV_AWS_ACCOUNT }}
+      - name: Deploy the verified assembly
+        run: |
+          npx --yes "aws-cdk@$CDK_CLI_VERSION" deploy StoreDev --app .release/verified/cdk.out --require-approval never --outputs-file .release/outputs.json
+          api_url=$(node -p 'require("./.release/outputs.json").StoreDev.ApiUrl')
+          if [[ ! "$api_url" =~ ^https://[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com$ ]]; then
+            echo "Unexpected dev API URL" >&2
+            exit 1
+          fi
+          printf 'STORE_DEV_API_URL=%s\n' "$api_url" >> "$GITHUB_ENV"
+          printf '### AWS dev: %s %s\n\nCommit: %s\n\nAPI: %s\n\n' "$RELEASE_STORY" "$RELEASE_VERSION" "$RELEASE_SHA" "$api_url" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Cloud assembly SHA-256: `%s`\n' "$ASSEMBLY_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke test real AWS routes (no account fixtures)
+        run: npm exec -- httpyac send tests/http/dev-smoke.http --all --output none --output-failed none
+      - name: Report remaining acceptance
+        run: |
+          echo 'Smoke passed. Inbox-dependent account acceptance is pending; this run does not certify the full S1 suite or authorize production.' >> "$GITHUB_STEP_SUMMARY"

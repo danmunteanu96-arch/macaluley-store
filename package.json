@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "task:start": "node .github/scripts/start-task.mjs",
+    "release:dev": "node .github/scripts/release-dev.mjs",
     "test:dev": "httpyac send tests/http/registration.http --all --output none --output-failed none"
   },
   "dependencies": {

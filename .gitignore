@@ -2,5 +2,6 @@ node_modules/
 dist/
 dist-test/
 cdk.out/
+.release/
 .env
 .env.*
